@@ -21,8 +21,5 @@ def test_stamped_twist_fills_header_and_twist():
     assert message.twist.linear.x == -0.1 and message.twist.angular.z == 1.9
 
 
-def test_both_callers_share_the_one_implementation():
-    from big_ros2_mapping import route_driver
-    from big_ros2_tools import teleop_arrow
-    assert route_driver.build_command is build_command
-    assert teleop_arrow.build_command is build_command
+# “mapping 与 tools 用的是同一份实现”由 bringup 的 test_source_contract.py 静态断言：
+# big_ros2_ros 是底层包，它的测试不应该 import 上层包。
