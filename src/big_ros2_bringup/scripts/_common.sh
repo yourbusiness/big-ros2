@@ -120,7 +120,7 @@ big_common_site_get() {
 big_common_tools_script() {
   local path="$BIG_ROS2_WS_ROOT/install/big_ros2_tools/share/big_ros2_tools/scripts/$1"
   if [ ! -f "$path" ]; then
-    big_fail "找不到工具脚本：$path（先构建 big_ros2_tools）"
+    big_fail "找不到工具脚本：${path}（先构建 big_ros2_tools）"
     return 1
   fi
   printf '%s' "$path"
@@ -179,7 +179,7 @@ big_common_require_sim() {
     return 0
   fi
   if ! pgrep -f "$pattern" >/dev/null 2>&1; then
-    big_fail "仿真/运行环境没在跑（需要匹配 $pattern）"
+    big_fail "仿真/运行环境没在跑（需要匹配 ${pattern}）"
     return 1
   fi
   return 0
