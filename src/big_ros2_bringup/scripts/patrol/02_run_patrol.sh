@@ -31,7 +31,7 @@ for arg in "$@"; do
   esac
 done
 big_common_require_sim
-big_common_matching_processes 'big_patrol_client'
+big_common_matching_processes "$BIG_PATROL_CLIENT_PATTERN"
 if [ -n "${BIG_PROCESS_LINES:-}" ]; then
   big_fail '已经有一个巡检客户端在运行（PID 命令行）：'
   big_common_print_processes | sed 's/^/         /'

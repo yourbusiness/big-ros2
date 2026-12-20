@@ -126,8 +126,12 @@ big_common_tools_script() {
   printf '%s' "$path"
 }
 
-BIG_LEFTOVER_PATTERN='ros2 launch|ros_gz|ros2 bag|gz sim|slam_toolbox|rviz2|parameter_bridge|robot_state_publisher|nav2_map_server/map_server|nav2_amcl/amcl|nav2_controller/controller_server|nav2_smoother/smoother_server|nav2_planner/planner_server|nav2_route/route_server|nav2_behaviors/behavior_server|nav2_velocity_smoother/velocity_smoother|nav2_collision_monitor/collision_monitor|nav2_bt_navigator/bt_navigator|nav2_waypoint_follower/waypoint_follower|opennav_docking/opennav_docking|nav2_lifecycle_manager/lifecycle_manager|big_patrol_client|big_patrol_monitor|big_patrol_preflight|big_patrol_config_summary|big_ros2_ros/preflight|big_ros2_mapping/(route_driver|map_check|map_promote)|big_ros2_mapping\.(route_driver|map_check|map_promote)|teleop_arrow'
-BIG_DRIVER_PATTERN='route_driver|teleop_arrow'
+# 残留进程按命令行匹配。框架自己的可执行文件写安装路径（lib/<pkg>/<exe>）或 python3 -m 的模块名：
+# 裸名字（teleop_arrow、big_ros2_ros/preflight …）会误伤在源码树上工作的编辑器、git、rg 和 pytest。
+# 测试替身与本脚本的祖先进程由 big_common_matching_processes 排除。
+BIG_LEFTOVER_PATTERN='ros2 launch|ros_gz|ros2 bag|gz sim|slam_toolbox|rviz2|parameter_bridge|robot_state_publisher|nav2_map_server/map_server|nav2_map_server/map_saver_cli|nav2_amcl/amcl|nav2_controller/controller_server|nav2_smoother/smoother_server|nav2_planner/planner_server|nav2_route/route_server|nav2_behaviors/behavior_server|nav2_velocity_smoother/velocity_smoother|nav2_collision_monitor/collision_monitor|nav2_bt_navigator/bt_navigator|nav2_waypoint_follower/waypoint_follower|opennav_docking/opennav_docking|nav2_lifecycle_manager/lifecycle_manager|lib/big_ros2_patrol/big_patrol_|lib/big_ros2_ros/preflight|big_ros2_mapping\.(route_driver|map_check|map_promote)|lib/big_ros2_tools/teleop_arrow'
+BIG_DRIVER_PATTERN='big_ros2_mapping\.route_driver|lib/big_ros2_tools/teleop_arrow'
+BIG_PATROL_CLIENT_PATTERN='lib/big_ros2_patrol/big_patrol_client'
 
 big_common_matching_processes() {
   local pattern="$1" line pid ppid ancestors=' '
