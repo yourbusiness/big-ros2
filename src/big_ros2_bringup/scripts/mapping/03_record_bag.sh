@@ -77,4 +77,4 @@ on_exit() {
 }
 trap on_exit EXIT
 printf '录包：%s\n' "$BAG"
-ros2 bag record -o "$BAG" $REQUIRED_TOPICS $OPTIONAL_TOPICS
+ros2 bag record -o "$BAG" --topics $REQUIRED_TOPICS $OPTIONAL_TOPICS

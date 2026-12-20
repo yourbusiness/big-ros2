@@ -64,3 +64,16 @@ def test_error_messages_survive_utf8_locale_under_nounset():
         assert expected in output, (call, output)
         assert 'unbound variable' not in output, (call, output)
         assert '不应到达这里' not in proc.stdout, call
+
+
+BAG_SCRIPTS = (MAPPING / '03_record_bag.sh', PATROL / '04_record_bag.sh')
+
+
+def test_record_bag_scripts_use_the_topics_option():
+    for script in BAG_SCRIPTS:
+        source = read(script)
+        record_lines = [line for line in source.splitlines()
+                        if line.startswith('ros2 bag record')]
+        assert len(record_lines) == 1, script
+        assert '--topics' in record_lines[0], record_lines[0]
+        assert 'ros2 bag info' in source and 'trap on_exit EXIT' in source
