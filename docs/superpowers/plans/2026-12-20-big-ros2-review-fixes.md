@@ -286,7 +286,7 @@ from big_ros2_core.sampler import PoseLookup, odom_stale_after_s
 - Test: `src/big_ros2_mapping/test/test_route_driver.py`（helper `profile()` 加 `sensors`；Task 1 的脚本 profile 也加 `sensors`）
 - Docs: `docs/index.md` §7.3、§12
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 class FakeClock:
@@ -389,7 +389,7 @@ from big_ros2_core.sampler import odom_stale_after_s
 - Modify: `src/big_ros2_bringup/test/test_launch_args.py`
 - Docs: `docs/index.md` §10 验收第 7 项、§11
 
-- [ ] **Step 1: 写失败测试**（`test_site_contract.py` 顶部加 `import sys` 与 `import site_fixture`）
+- [x] **Step 1: 写失败测试**（`test_site_contract.py` 顶部加 `import sys` 与 `import site_fixture`）
 
 ```python
 def test_unmapped_site_without_task_passes_generic_contract(tmp_path, monkeypatch, capsys):
@@ -414,9 +414,9 @@ def test_mapped_site_still_checks_points_against_map(tmp_path, monkeypatch, caps
         test_found_sites_satisfy_generic_contract(capsys)
 ```
 
-- [ ] **Step 2: 确认失败**：第一个测试 `AssertionError: assert False`（`is_file()`）；第二个直接通过（它只用来证明没有放宽）
+- [x] **Step 2: 确认失败**（实测）：第一个测试 `AssertionError: assert False`（停在 `assert site.map_yaml.is_file()`，与真实复现一致）；第二个直接通过（它只用来证明没有放宽）
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 ```python
 def test_found_sites_satisfy_generic_contract(capsys):
@@ -473,9 +473,9 @@ def test_found_sites_satisfy_generic_contract(capsys):
 
 （patrol、navigation 的检查挪到这个判断之后。）
 
-- [ ] **Step 4: 确认通过**：两个新测试 + 原有两个测试
+- [x] **Step 4: 确认通过**：真实冷启动 site 上 bringup 两个契约测试 4 passed（修复前 2 failed）；现有站点 4 passed；对冷启动 site 跑真实 `mapping/00_selftest.sh`：退出码 0，框架 `419 tests, 0 errors, 0 failures, 0 skipped`、扩展 `265 tests, 0 failures`，打印“自测通过”（修复前停在第 2 步“框架测试失败”）
 
-- [ ] **Step 5: 同步文档并提交**：§11 的 `big_ros2_bringup/test` 行加“未转正地图/未配 task 的 site 只检查已有数据，不判失败”；§10 验收第 7 项加“`mapping/00_selftest.sh` 在新 site 上同样通过”
+- [x] **Step 5: 同步文档并提交**：§11 的 `big_ros2_bringup/test` 行加“未转正地图/未配 task 的 site 只检查已有数据，不判失败”与 `test_launch_args.py` 的冷启动行为；§10 验收第 7 项加“`mapping/00_selftest.sh` 在新 site 上同样通过”
 
 ---
 

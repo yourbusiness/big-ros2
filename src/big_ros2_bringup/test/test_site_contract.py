@@ -1,12 +1,16 @@
 """Generic contract checks for any configured site found on disk."""
 import os
 from pathlib import Path
+import sys
 
 import pytest
 
 from big_ros2_core.site_config import load_site_and_profile
 from big_ros2_mapping import map_check
 from big_ros2_mapping.route_driver import load_route
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import site_fixture  # noqa: E402
 
 
 def find_sites():
@@ -51,13 +55,14 @@ def test_found_sites_satisfy_generic_contract(capsys):
                 pytest.skip('适配器未安装，跳过真实 site 契约检查')
             raise
         checked += 1
-        assert site.map_yaml.is_file()
         assert site.map_yaml.parent == (site.site_dir / 'map').resolve()
         for asset in (site.dock_yaml, site.slam_params, site.world,
                       site.task_yaml, site.measurements, site.auto_route,
                       site.inner_route, site.runtime_env):
             if asset is not None:
                 assert Path(asset).is_file(), asset
+        # 加载分两级（方案 4.2）：还没转正地图、还没配 task 的 site 也必须通过契约检查，
+        # 地图与点位相关的断言只在对应数据存在时执行
         if site.task is not None:
             for waypoint in site.task.waypoints:
                 assert waypoint.name
@@ -66,13 +71,41 @@ def test_found_sites_satisfy_generic_contract(capsys):
                 assert charging.x == pytest.approx(site.dock.x)
                 assert charging.y == pytest.approx(site.dock.y)
                 assert charging.yaw == pytest.approx(site.dock.yaw)
-            code = map_check.main(
-                [str(site.map_yaml), '--site', str(site.site_path)])
-            output = capsys.readouterr().out
-            assert code == 0, output
-            assert '所有点位在空闲格' in output
+        if site.map_yaml.exists():
+            assert site.map_yaml.is_file()
+            if site.task is not None:
+                code = map_check.main(
+                    [str(site.map_yaml), '--site', str(site.site_path)])
+                output = capsys.readouterr().out
+                assert code == 0, output
+                assert '所有点位在空闲格' in output
         for route in (site.auto_route, site.inner_route):
             if route is not None:
                 parsed = load_route(route, site.profile)
                 assert parsed['segments']
     assert checked >= 1
+
+
+def use_generic_site(monkeypatch, site_path):
+    monkeypatch.setenv('BIG_ROS2_SITE', str(site_path))
+    monkeypatch.setattr(
+        'big_ros2_core.site_config.resolve_adapter',
+        lambda _: site_fixture.adapter_spec())
+
+
+def test_unmapped_site_without_task_passes_generic_contract(tmp_path, monkeypatch, capsys):
+    """新建 site 先建图后配 task：这个阶段 00_selftest.sh 也要能跑过框架测试。"""
+    site_path = site_fixture.write_generic_site(
+        tmp_path, with_task=False, with_map=False, with_rviz=False)
+    use_generic_site(monkeypatch, site_path)
+    test_found_sites_satisfy_generic_contract(capsys)
+
+
+def test_mapped_site_still_checks_points_against_map(tmp_path, monkeypatch, capsys):
+    """放宽只针对还没有的数据：已建图、已配 task 的 site 照常检查点位。"""
+    site_path = site_fixture.write_generic_site(
+        tmp_path, with_task=True, with_map=True, with_rviz=False)
+    use_generic_site(monkeypatch, site_path)
+    # 夹具里的点位 (1.0, 1.0) 落在 1×1 的地图外
+    with pytest.raises(AssertionError, match='点位不可用'):
+        test_found_sites_satisfy_generic_contract(capsys)

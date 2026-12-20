@@ -60,6 +60,12 @@ def test_bringup_launches_list_expected_arguments():
         'big_ros2_bringup', 'mapping.launch.py', site.site_path)
     for name in ('headless', 'use_rviz', 'use_sim_time', 'check_timeout'):
         assert name in mapping
+    spec = resolve_adapter(site.profile.runtime.adapter)
+    adapter = run_show_args(spec.launch_package, spec.launch_file)
+    assert 'world' in adapter or 'headless' in adapter
+    if site.task is None or not site.map_yaml.is_file():
+        # 冷启动 site（方案 4.2 的第一级）：导航层和巡检层本来就不该能启动
+        return
     patrol = run_show_args(
         'big_ros2_bringup', 'patrol.launch.py', site.site_path)
     for name in ('headless', 'use_rviz', 'use_sim_time', 'check_timeout'):
@@ -68,6 +74,3 @@ def test_bringup_launches_list_expected_arguments():
         'big_ros2_navigation', 'navigation.launch.py', site.site_path)
     for name in ('site', 'use_sim_time', 'autostart', 'use_composition'):
         assert name in navigation
-    spec = resolve_adapter(site.profile.runtime.adapter)
-    adapter = run_show_args(spec.launch_package, spec.launch_file)
-    assert 'world' in adapter or 'headless' in adapter
