@@ -26,6 +26,7 @@ def profile(cmd_vel_type='Twist'):
             cmd_vel_type=cmd_vel_type),
         motion=SimpleNamespace(
             max_linear_speed_mps=0.5, max_angular_speed_rps=1.9),
+        sensors=SimpleNamespace(odom_min_rate_hz=10.0),
     )
 
 
@@ -120,7 +121,8 @@ profile = SimpleNamespace(
     use_sim_time=False,
     frames=SimpleNamespace(base='site_base'),
     topics=SimpleNamespace(odom='/site/odom', cmd_vel='/site/cmd_vel', cmd_vel_type='Twist'),
-    motion=SimpleNamespace(max_linear_speed_mps=0.5, max_angular_speed_rps=1.9))
+    motion=SimpleNamespace(max_linear_speed_mps=0.5, max_angular_speed_rps=1.9),
+    sensors=SimpleNamespace(odom_min_rate_hz=10.0))
 route_driver.load_site_and_profile = lambda ref: SimpleNamespace(profile=profile)
 if sys.argv[2] == 'ignored':
     # 等价于从忽略 SIGINT 的父进程启动（非交互 shell 的后台任务就是这种）
@@ -200,3 +202,57 @@ def test_main_publishes_stop_and_exits_cleanly_on_sigint(
     assert '用户中断，停车' in stderr         # rclpy 日志走 stderr
     assert 'RCLError' not in stderr and 'Traceback' not in stderr, stderr
     assert stdout == ''
+
+
+class FakeClock:
+    def __init__(self, value=100.0):
+        self.value = value
+
+    def __call__(self):
+        return self.value
+
+
+def make_driver(tmp_path, clock):
+    route = route_driver.load_route(write_route(tmp_path), profile())
+    return route_driver.RouteDriver(route, profile(), clock=clock)
+
+
+def test_odom_loss_stops_route_driver_and_fails_the_route(tmp_path, monkeypatch, capfd):
+    clock = FakeClock()
+    driver = make_driver(tmp_path, clock)
+    published = []
+    monkeypatch.setattr(
+        driver, '_publish', lambda linear, angular: published.append((linear, angular)))
+    try:
+        driver._on_odom(odometry())              # 节点时钟 100.0
+        clock.value = 100.9
+        driver._tick()
+        assert published[-1] == (0.0, -0.8)      # 第一段是原地转向：0.9 s 没有新里程计，还在转
+        clock.value = 101.0
+        driver._tick()
+        assert published[-1] == (0.0, -0.8)      # 恰好等于有效期（10 Hz → 1.0 s）仍不算断流
+        clock.value = 101.01
+        driver._tick()
+    finally:
+        driver.destroy_node()
+    assert published[-1] == (0.0, 0.0)
+    assert driver.failed and driver.done
+    assert driver.segment_index == 0
+    assert '里程计中断' in ''.join(capfd.readouterr())
+
+
+def test_fresh_odom_keeps_route_driver_running(tmp_path, monkeypatch):
+    clock = FakeClock()
+    driver = make_driver(tmp_path, clock)
+    published = []
+    monkeypatch.setattr(
+        driver, '_publish', lambda linear, angular: published.append((linear, angular)))
+    try:
+        for _ in range(50):                      # 5 s，远超有效期，但每 0.1 s 都有新里程计
+            clock.value += 0.1
+            driver._on_odom(odometry())
+            driver._tick()
+    finally:
+        driver.destroy_node()
+    assert not driver.done and not driver.failed
+    assert published and all(command == (0.0, -0.8) for command in published)

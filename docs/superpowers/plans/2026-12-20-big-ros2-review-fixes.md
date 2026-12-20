@@ -340,9 +340,9 @@ def test_fresh_odom_keeps_route_driver_running(tmp_path, monkeypatch):
     assert published and all(command == (0.0, -0.8) for command in published)
 ```
 
-- [ ] **Step 2: 确认失败**：`TypeError: __init__() got an unexpected keyword argument 'clock'`
+- [x] **Step 2: 确认失败**（实测）：两个新测试都是 `TypeError: RouteDriver.__init__() got an unexpected keyword argument 'clock'`
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 ```python
 from big_ros2_core.sampler import odom_stale_after_s
@@ -374,9 +374,9 @@ from big_ros2_core.sampler import odom_stale_after_s
             return
 ```
 
-- [ ] **Step 4: 确认通过**：`test_route_driver.py` 全部通过
+- [x] **Step 4: 确认通过**：`test_route_driver.py` 28 passed。真实命令行复验（审查时的同一场景：真实 site，假里程计下发 15 条指令后断流）：修复前断流后又下发 71 条 `z=-0.8`、永不停车；修复后有效期内再下发 10 条，断流后 +1.10 s 收到第一条零速，日志 `里程计中断超过 1 s，已停车`，退出码 1
 
-- [ ] **Step 5: 同步文档并提交**：§7.3 加“行驶中里程计断流超过 `odom_stale_after_s(profile.sensors.odom_min_rate_hz)`（按节点时钟）立即停车并以 1 退出；`odom_timeout` 仍只管启动等待”；§12 加一行
+- [x] **Step 5: 同步文档并提交**（§7.3、§11 mapping 行、§12 新增“`route_driver` 里程计断流后盲开”）：§7.3 加“行驶中里程计断流超过 `odom_stale_after_s(profile.sensors.odom_min_rate_hz)`（按节点时钟）立即停车并以 1 退出；`odom_timeout` 仍只管启动等待”；§12 加一行
 
 ---
 

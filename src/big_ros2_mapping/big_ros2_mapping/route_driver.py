@@ -22,6 +22,7 @@ import yaml
 
 from big_ros2_core.errors import ConfigError
 from big_ros2_core.pose_utils import quaternion_to_yaw
+from big_ros2_core.sampler import odom_stale_after_s
 from big_ros2_core.site_config import load_site_and_profile
 
 
@@ -103,7 +104,7 @@ def build_command(cmd_vel_type, frame_id, stamp, linear_x, angular_z):
 
 
 class RouteDriver(Node):
-    def __init__(self, route: dict, profile) -> None:
+    def __init__(self, route: dict, profile, clock=None) -> None:
         super().__init__(
             'route_driver',
             parameter_overrides=[Parameter(
@@ -117,6 +118,12 @@ class RouteDriver(Node):
         self.segment_timeout = route['segment_timeout']
         self.odom_timeout = route['odom_timeout']
         self.segments = route['segments']
+
+        # 里程计到达时刻按节点时钟计：仿真时它和定时器是同一个时钟，暂停仿真不会被误判成断流。
+        # 单元测试注入 clock。
+        self._now = clock or self._node_clock_s
+        self._odom_stale_after_s = odom_stale_after_s(profile.sensors.odom_min_rate_hz)
+        self._odom_received_at = None
 
         self.pose = None
         self.segment_index = 0
@@ -132,8 +139,12 @@ class RouteDriver(Node):
             Odometry, profile.topics.odom, self._on_odom, 10)
         self.timer = self.create_timer(0.1, self._tick)
 
+    def _node_clock_s(self) -> float:
+        return self.get_clock().now().nanoseconds / 1e9
+
     def _on_odom(self, msg: Odometry) -> None:
         self.pose = msg.pose.pose
+        self._odom_received_at = self._now()
 
     def _publish(self, linear_x: float, angular_z: float) -> None:
         self.publisher.publish(build_command(
@@ -159,6 +170,12 @@ class RouteDriver(Node):
         if self.pose is None:
             if time.monotonic() - self.started_at > self.odom_timeout:
                 self._finish(True, f'等待 odom 超过 {self.odom_timeout:.0f}s')
+            return
+
+        if self._now() - self._odom_received_at > self._odom_stale_after_s:
+            # 里程计断流后位姿是冻结的，接着开就是盲开
+            self._finish(
+                True, f'里程计中断超过 {self._odom_stale_after_s:g} s，已停车')
             return
 
         if self.segment_index >= len(self.segments):
