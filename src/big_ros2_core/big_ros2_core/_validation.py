@@ -1,7 +1,13 @@
+from dataclasses import fields
 import math
 from pathlib import Path
 
 import yaml
+
+
+def field_names(dataclass_type):
+    """dataclass 的字段名元组，按声明顺序。"""
+    return tuple(item.name for item in fields(dataclass_type))
 
 
 def read_yaml(path, label):

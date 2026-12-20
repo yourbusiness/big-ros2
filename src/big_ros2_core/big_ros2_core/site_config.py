@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from dataclasses import fields
 import math
 from pathlib import Path
 import re
 
 from ._validation import (
+    field_names,
     read_yaml,
     require_keys,
     require_mapping,
@@ -96,11 +96,11 @@ class ResolvedSite:
 
 
 def _parse_site(raw):
-    require_mapping(raw, 'site', _names(SiteConfig))
+    require_mapping(raw, 'site', field_names(SiteConfig))
     require_keys(raw, 'site', (
         'name', 'mode', 'robot_profile', 'map_yaml', 'dock_yaml', 'slam_params'))
     values = {}
-    for key in _names(SiteConfig):
+    for key in field_names(SiteConfig):
         if key in ('rviz', 'teleop', 'adapter_args'):
             continue
         default = '' if key not in ('name', 'mode', 'robot_profile', 'map_yaml',
@@ -116,10 +116,6 @@ def _parse_site(raw):
             raise ValueError(f'site.{key} 必须是映射')
         values[key] = raw.get(key)
     return SiteConfig(**values)
-
-
-def _names(dataclass_type):
-    return tuple(item.name for item in fields(dataclass_type))
 
 
 def load_site_config(path):

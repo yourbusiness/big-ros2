@@ -26,3 +26,16 @@ def test_odom_stale_after_s_is_at_least_one_second_or_three_periods():
     assert sampler.odom_stale_after_s(100.0) == 1.0
     assert sampler.odom_stale_after_s(2.0) == 1.5      # 低频时按 3 个周期放宽
     assert sampler.odom_stale_after_s(0.5) == 6.0
+
+
+def test_field_names_lists_dataclass_fields_in_declaration_order():
+    from dataclasses import dataclass
+
+    from big_ros2_core._validation import field_names
+
+    @dataclass(frozen=True)
+    class Sample:
+        first: str
+        second: int = 0
+
+    assert field_names(Sample) == ('first', 'second')

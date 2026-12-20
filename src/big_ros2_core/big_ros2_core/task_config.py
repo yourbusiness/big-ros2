@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from dataclasses import fields
 import json
 import re
 
 from ._validation import (
+    field_names,
     read_yaml,
     require_int,
     require_keys,
@@ -84,10 +84,6 @@ class TaskConfig:
     policy: Policy
 
 
-def _names(dataclass_type):
-    return tuple(item.name for item in fields(dataclass_type))
-
-
 def _percent(value, label):
     value = require_number(value, label)
     if not 0.0 <= value <= 100.0:
@@ -137,7 +133,7 @@ def _waypoint(value, label, seen, charging=False):
 
 def _retry(raw):
     defaults = RetryPolicy()
-    raw = require_mapping(raw, 'policy.retry', _names(RetryPolicy))
+    raw = require_mapping(raw, 'policy.retry', field_names(RetryPolicy))
     return RetryPolicy(
         max_retries=require_int(
             raw.get('max_retries', defaults.max_retries), 'policy.retry.max_retries'),
@@ -152,7 +148,7 @@ def _retry(raw):
 
 def _capture(raw):
     defaults = CapturePolicy()
-    raw = require_mapping(raw, 'policy.capture', _names(CapturePolicy))
+    raw = require_mapping(raw, 'policy.capture', field_names(CapturePolicy))
     values = {}
     positive = ('settle_timeout_s', 'image_timeout_s', 'exposure_gain_min',
                 'exposure_gain_max', 'exposure_gain_step')
@@ -186,7 +182,7 @@ def _capture(raw):
 
 def _charging(raw):
     defaults = ChargingPolicy()
-    raw = require_mapping(raw, 'policy.charging', _names(ChargingPolicy))
+    raw = require_mapping(raw, 'policy.charging', field_names(ChargingPolicy))
     return ChargingPolicy(
         duration_s=require_number(
             raw.get('duration_s', defaults.duration_s),
@@ -200,8 +196,8 @@ def _charging(raw):
 def _low_battery(raw, waypoints, charging_point):
     if raw is None:
         return None
-    raw = require_mapping(raw, 'policy.low_battery', _names(LowBatteryPolicy))
-    require_keys(raw, 'policy.low_battery', _names(LowBatteryPolicy))
+    raw = require_mapping(raw, 'policy.low_battery', field_names(LowBatteryPolicy))
+    require_keys(raw, 'policy.low_battery', field_names(LowBatteryPolicy))
     after = require_string(
         raw['after_waypoint'], 'policy.low_battery.after_waypoint')
     names = tuple(item.name for item in waypoints)
@@ -221,7 +217,7 @@ def _low_battery(raw, waypoints, charging_point):
 
 
 def _parse_task(raw):
-    require_mapping(raw, 'task', _names(TaskConfig))
+    require_mapping(raw, 'task', field_names(TaskConfig))
     require_keys(raw, 'task', ('name', 'frame_id', 'waypoints'))
     raw_waypoints = raw['waypoints']
     if not isinstance(raw_waypoints, list) or not raw_waypoints:
@@ -235,7 +231,7 @@ def _parse_task(raw):
         _waypoint(raw['charging_point'], 'charging_point', seen, charging=True)
         if 'charging_point' in raw else None)
     policy = require_mapping(
-        raw.get('policy', {}), 'policy', _names(Policy))
+        raw.get('policy', {}), 'policy', field_names(Policy))
     low_battery = _low_battery(
         policy.get('low_battery'), waypoints, charging_point)
     return TaskConfig(

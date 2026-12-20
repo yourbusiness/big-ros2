@@ -1,6 +1,7 @@
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
 from ._validation import (
+    field_names,
     read_yaml,
     require_bool,
     require_int,
@@ -113,7 +114,7 @@ class RobotProfile:
         return self.mode == 'sim'
 
     def supports(self, capability):
-        if capability not in {item.name for item in fields(self.capabilities)}:
+        if capability not in set(field_names(self.capabilities)):
             raise ProfileConfigError(f'未知 capability: {capability}')
         return getattr(self.capabilities, capability)
 
@@ -123,26 +124,22 @@ class RobotProfile:
                 f'profile {self.name} 未启用 capability: {capability}')
 
 
-def _names(dataclass_type):
-    return tuple(item.name for item in fields(dataclass_type))
-
-
 def _section(raw, name, dataclass_type, nested_required=True):
-    section = require_mapping(raw[name], name, _names(dataclass_type))
+    section = require_mapping(raw[name], name, field_names(dataclass_type))
     if nested_required:
-        require_keys(section, name, _names(dataclass_type))
+        require_keys(section, name, field_names(dataclass_type))
     return section
 
 
 def _parse_runtime(raw):
     section = _section(raw, 'runtime', RuntimeConfig)
     provider_data = require_mapping(
-        section['providers'], 'runtime.providers', _names(ProviderSelection))
-    require_keys(provider_data, 'runtime.providers', _names(ProviderSelection))
+        section['providers'], 'runtime.providers', field_names(ProviderSelection))
+    require_keys(provider_data, 'runtime.providers', field_names(ProviderSelection))
     providers = ProviderSelection(**{
         kind: require_provider(kind, require_string(
             provider_data[kind], f'runtime.providers.{kind}'))
-        for kind in _names(ProviderSelection)
+        for kind in field_names(ProviderSelection)
     })
     return RuntimeConfig(
         adapter=require_string(section['adapter'], 'runtime.adapter'),
@@ -154,14 +151,14 @@ def _parse_frames(raw):
     section = _section(raw, 'frames', Frames)
     return Frames(**{
         key: require_string(section[key], f'frames.{key}')
-        for key in _names(Frames)
+        for key in field_names(Frames)
     })
 
 
 def _parse_topics(raw):
     section = _section(raw, 'topics', Topics)
     values = {}
-    for key in _names(Topics):
+    for key in field_names(Topics):
         values[key] = require_string(
             section[key], f'topics.{key}',
             nonempty=key not in ('joints', 'camera', 'battery'),
@@ -178,7 +175,7 @@ def _parse_sensors(raw):
         'joints_min_rate_hz', 'camera_min_rate_hz', 'map_resolution',
         'battery_timeout_s',
     )
-    for key in _names(Sensors):
+    for key in field_names(Sensors):
         value = section.get(key, getattr(defaults, key))
         label = f'sensors.{key}'
         if key == 'require_clock':
@@ -210,7 +207,7 @@ def _parse_motion(raw):
     section = _section(raw, 'motion', MotionConfig)
     return MotionConfig(**{
         key: require_number(section[key], f'motion.{key}', positive=True)
-        for key in _names(MotionConfig)
+        for key in field_names(MotionConfig)
     })
 
 
@@ -231,13 +228,13 @@ def _parse_capabilities(raw):
     section = _section(raw, 'capabilities', Capabilities)
     return Capabilities(**{
         key: require_bool(section[key], f'capabilities.{key}')
-        for key in _names(Capabilities)
+        for key in field_names(Capabilities)
     })
 
 
 def _parse_profile(raw):
-    require_mapping(raw, 'RobotProfile', _names(RobotProfile))
-    require_keys(raw, 'RobotProfile', _names(RobotProfile))
+    require_mapping(raw, 'RobotProfile', field_names(RobotProfile))
+    require_keys(raw, 'RobotProfile', field_names(RobotProfile))
     profile = RobotProfile(
         name=require_string(raw['name'], 'name'),
         mode=require_string(raw['mode'], 'mode'),
