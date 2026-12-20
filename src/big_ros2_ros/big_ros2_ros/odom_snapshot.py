@@ -24,9 +24,11 @@ def format_odom(message) -> str:
     orientation = pose.orientation
     yaw = quaternion_to_yaw(
         (orientation.x, orientation.y, orientation.z, orientation.w))
+    heading = math.degrees(yaw)
+    heading = 0.0 if round(heading) == 0 else heading     # 否则会显示成“朝向 -0°”
     twist = message.twist.twist
     return (f'位姿 x={pose.position.x:.2f} m  y={pose.position.y:.2f} m  '
-            f'朝向 {math.degrees(yaw):.0f}°     速度  前进 {twist.linear.x:.2f} m/s  '
+            f'朝向 {heading:.0f}°     速度  前进 {twist.linear.x:.2f} m/s  '
             f'转向 {twist.angular.z:.2f} rad/s')
 
 

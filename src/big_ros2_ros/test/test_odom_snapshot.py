@@ -33,6 +33,12 @@ def test_format_odom_prints_pose_and_speed():
                     '速度  前进 0.25 m/s  转向 -0.80 rad/s')
 
 
+def test_format_odom_does_not_print_a_negative_zero_heading():
+    """机器人停在 yaw=0 时，四元数算出来的 yaw 常是 -1e-17 这样的数，不能显示成“朝向 -0°”。"""
+    line = odom_snapshot.format_odom(odometry(9.40, 2.15, -1e-12, 0.0, 0.0))
+    assert '朝向 0°' in line and '-0°' not in line
+
+
 def test_main_reports_a_missing_stream_without_failing(capsys):
     assert odom_snapshot.main(['/odom_never_published_zz', '--timeout', '0.3']) == 0
     assert '[WARN] 没收到 /odom_never_published_zz' in capsys.readouterr().out
