@@ -189,6 +189,42 @@ def test_odom_loss_makes_engine_skip_instead_of_trusting_stale_speeds(
     assert second['name'] == 'pt_02' and second['status'] == 'succeeded'
 
 
+def test_internal_error_is_logged_with_traceback(world, tmp_path, monkeypatch, capfd):
+    monkeypatch.setenv('BIG_ROS2_OUTPUT_ROOT', str(tmp_path / 'out'))
+    site = load_site_and_profile(copy_site_with_task(
+        tmp_path,
+        [('pt_01', 8.5, 2.15, ('capture',)),
+         ('pt_02', 8.0, 2.15, ('capture',))],
+        low_battery=True))
+    client = PatrolClient(site)
+
+    def explode():
+        raise RuntimeError('boom for traceback test')
+
+    monkeypatch.setattr(client.engine, '_execute', explode)
+    capfd.readouterr()                  # 丢掉构造节点期间的日志
+    executor = SingleThreadedExecutor()
+    executor.add_node(client)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    try:
+        status = client.run_mission()
+    finally:
+        executor.shutdown(timeout_sec=5.0)
+        thread.join(timeout=5.0)
+        client.destroy_node()
+
+    assert status == 'failed'
+    failure = next(
+        json.loads(line) for line in
+        client.reporter.records_path.read_text(encoding='utf-8').splitlines()
+        if json.loads(line)['event'] == 'run_failed')
+    assert 'traceback' in failure, 'run_failed 没有记录 traceback'
+    assert 'RuntimeError: boom for traceback test' in failure['traceback']
+    captured = capfd.readouterr()
+    assert 'RuntimeError: boom for traceback test' in captured.out + captured.err
+
+
 def test_task_action_variants_run_without_code_changes(world, tmp_path, monkeypatch):
     import yaml
     world.sensors.pose = FAKE_POSE

@@ -463,3 +463,18 @@ def test_capture_none_check_conditions_without_image_fresh(tmp_path):
     assert engine.run() == 'succeeded'
     names = [e['event'] for e in events(reporter)]
     assert 'conditions_passed' in names and 'photo_saved' not in names
+
+
+def test_internal_error_is_recorded_with_traceback(tmp_path):
+    """引擎边界把异常收进 run_failed：只留一行“类型: 消息”不够现场排障。"""
+    class BrokenNav(FakeNav):
+        def go_to(self, *args, **kwargs):
+            raise KeyError('waypoint_index')
+
+    engine, reporter = build_engine(
+        tmp_path, make_task([waypoint('pt_01')]), nav=BrokenNav())
+    assert engine.run() == 'failed'
+    failure = next(e for e in events(reporter) if e['event'] == 'run_failed')
+    assert failure['reason'] == "KeyError: 'waypoint_index'"
+    assert 'traceback' in failure, 'run_failed 没有记录 traceback'
+    assert "raise KeyError('waypoint_index')" in failure['traceback']

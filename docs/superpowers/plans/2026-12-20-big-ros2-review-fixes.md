@@ -664,7 +664,7 @@ def _merge_value(original, replacement, label):
 - Test: `test_engine.py`、`test_client_integration.py`
 - Docs: `docs/index.md` §8 事件表
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `test_engine.py`：
 
@@ -715,9 +715,9 @@ def test_internal_error_logs_traceback(world, tmp_path, monkeypatch, capfd):
     assert 'RuntimeError: boom for traceback test' in captured.err + captured.out
 ```
 
-- [ ] **Step 2: 确认失败**：`KeyError: 'traceback'`
+- [x] **Step 2: 确认失败**（实测）：两个测试都是 `AssertionError: run_failed 没有记录 traceback`
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 `engine.py`：
 
@@ -738,9 +738,9 @@ import traceback
             log.error(record['traceback'])
 ```
 
-- [ ] **Step 4: 确认通过**
+- [x] **Step 4: 确认通过**：patrol 包 47 passed（真实 `PatrolClient` 的集成测试用 `capfd` 证实节点日志里有 traceback）
 
-- [ ] **Step 5: 同步文档并提交**：§8 事件表的 `run_failed` 行加“由未捕获异常引起时带 `traceback` 字段，客户端日志同时输出完整 traceback”
+- [x] **Step 5: 同步文档并提交**：§8 事件表的 `run_failed` 行加“由未捕获异常引起时带 `traceback` 字段，客户端日志同时输出完整 traceback”；§11 patrol 行同步
 
 ---
 

@@ -85,6 +85,9 @@ class PatrolClient(Node):
 
     def _sink_event(self, record):
         log = self.get_logger()
+        if record.get('traceback'):
+            # run_failed 带完整 traceback：records.jsonl 里有一份，终端日志也留一份
+            log.error(record['traceback'])
         if record['event'].endswith(('_failed', '_skipped')):
             log.warning(format_event(record))
         else:

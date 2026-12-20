@@ -1,5 +1,6 @@
 """Pure patrol engine: state machine without ROS imports."""
 import time
+import traceback
 
 from big_ros2_payload.conditions import evaluate_conditions
 
@@ -393,8 +394,9 @@ class PatrolEngine:
                    output_dir=str(self.reporter.run_dir))
         try:
             status = self._execute()
-        except Exception as exc:
-            self._emit('run_failed', reason=f'{type(exc).__name__}: {exc}')
+        except Exception as exc:  # 引擎边界：异常写进记录并保留 traceback，巡检以 failed 收尾
+            self._emit('run_failed', reason=f'{type(exc).__name__}: {exc}',
+                       traceback=traceback.format_exc())
             status = 'failed'
         self._emit('run_finished', status=status,
                    counts=self.reporter.counts(),
