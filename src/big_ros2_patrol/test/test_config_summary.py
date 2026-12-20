@@ -1,7 +1,11 @@
 """Config summary tests against a self-contained generic site fixture."""
+from dataclasses import replace
+
+import pytest
 import yaml
 
 from big_ros2_core.adapters import RobotAdapterSpec
+from big_ros2_core.errors import SiteConfigError
 from big_ros2_core.site_config import load_site_and_profile
 from big_ros2_patrol import config_summary
 
@@ -144,3 +148,13 @@ def test_parse_args_ignores_ros_args():
     args = config_summary.parse_args(
         ['--site', '/tmp/x.yaml', '--ros-args', '-r', '__node:=summary'])
     assert args.site == '/tmp/x.yaml'
+
+
+def test_summary_without_task_reports_the_standard_require_task_error(
+        tmp_path, monkeypatch):
+    """缺 task 的提示与其它巡检入口一致（施工图 4.5：这个入口也走 require_task()）。"""
+    monkeypatch.setattr(
+        'big_ros2_core.site_config.resolve_adapter', lambda _: GENERIC_ADAPTER)
+    site = replace(load_site_and_profile(make_site(tmp_path)), task=None)
+    with pytest.raises(SiteConfigError, match='先完成建图并测绘点位'):
+        config_summary.format_summary(site)

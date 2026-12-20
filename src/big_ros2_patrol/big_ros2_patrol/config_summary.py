@@ -25,9 +25,7 @@ def _format_waypoint(waypoint, lookup) -> str:
 
 def format_summary(site) -> str:
     profile = site.profile
-    task = site.task
-    if task is None:
-        raise ConfigError('site 未配置 task_config')
+    task = site.require_task()
     bundle = build_payload(profile, site, task, None)
     lookup = bundle.measurements.lookup
     retry = task.policy.retry
