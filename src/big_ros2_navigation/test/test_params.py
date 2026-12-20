@@ -100,6 +100,55 @@ def test_merge_validates_existing_lists_element_by_element():
             merge_overrides(base, {'limits': replacement})
 
 
+def test_merge_lets_string_lists_grow_or_shrink():
+    """插件名、critic 名一类的列表：新场地要能增减插件，不受模板长度限制。"""
+    base = {'plugins': ['voxel_layer', 'inflation_layer']}
+    grown = merge_overrides(
+        base, {'plugins': ['voxel_layer', 'inflation_layer', 'static_layer']})
+    assert grown['plugins'] == ['voxel_layer', 'inflation_layer', 'static_layer']
+    assert merge_overrides(base, {'plugins': ['voxel_layer']})['plugins'] == [
+        'voxel_layer']
+    assert merge_overrides({'names': []}, {'names': ['a']})['names'] == ['a']
+    assert base['plugins'] == ['voxel_layer', 'inflation_layer']
+    for replacement in (['voxel_layer', 2], 'voxel_layer'):
+        with pytest.raises(ParamsError, match='plugins'):
+            merge_overrides(base, {'plugins': replacement})
+
+
+def test_merge_keeps_numeric_vectors_length_locked():
+    """max_velocity 这类数值向量：每个位置含义固定（x/y/yaw），长度不能变。"""
+    base = {'max_velocity': [0.5, 0.0, 2.0]}
+    assert merge_overrides(base, {'max_velocity': [0.3, 0.0, 1.0]}) == {
+        'max_velocity': [0.3, 0.0, 1.0]}
+    for replacement in ([0.3, 0.0], [0.3, 0.0, 1.0, 0.0], [0.3, True, 1.0]):
+        with pytest.raises(ParamsError, match='max_velocity'):
+            merge_overrides(base, {'max_velocity': replacement})
+
+
+def test_merge_warns_about_keys_missing_from_template(capsys):
+    """模板外的参数 Nav2 不报错也不生效：拼错的键只能在这里提醒。"""
+    base = {'node': {'ros__parameters': {'controller_frequency': 20.0}}}
+    result = merge_overrides(base, {
+        'node': {'ros__parameters': {
+            'controller_frequency': 10.0, 'controller_freqency': 30.0}},
+        'custom_node': {'ros__parameters': {'enabled': True}},
+    })
+    assert result['node']['ros__parameters']['controller_frequency'] == 10.0
+    assert result['node']['ros__parameters']['controller_freqency'] == 30.0
+    assert result['custom_node'] == {'ros__parameters': {'enabled': True}}
+    err = capsys.readouterr().err
+    assert 'params.node.ros__parameters.controller_freqency' in err
+    assert 'params.custom_node' in err and '警告' in err
+    assert 'controller_frequency' not in err.replace('controller_freqency', '')
+
+
+def test_merge_does_not_warn_for_keys_present_in_template(capsys):
+    merge_overrides(
+        {'node': {'ros__parameters': {'rate': 2.0, 'plugins': ['a', 'b']}}},
+        {'node': {'ros__parameters': {'rate': 3, 'plugins': ['a']}}})
+    assert capsys.readouterr().err == ''
+
+
 def test_merge_rejects_mapping_over_scalar_and_scalar_over_mapping():
     with pytest.raises(ParamsError, match='node'):
         merge_overrides({'node': 1}, {'node': {'child': 2}})

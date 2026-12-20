@@ -563,7 +563,7 @@ def generate_launch_description():
 - Test: `src/big_ros2_navigation/test/test_params.py`
 - Docs: `docs/index.md` §7.2 第 2 步、§11、§12
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 def test_merge_lets_string_lists_grow_or_shrink():
@@ -609,9 +609,9 @@ def test_merge_does_not_warn_for_keys_present_in_template(capsys):
     assert capsys.readouterr().err == ''
 ```
 
-- [ ] **Step 2: 确认失败**：字符串列表增减被 `列表覆盖必须保持原长度` 拒绝；告警测试 stderr 为空
+- [x] **Step 2: 确认失败**（实测）：3 个红——字符串列表增减被 `列表覆盖必须保持原长度` 拒绝、告警测试 stderr 为空；数值向量的守卫测试本来就通过
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 ```python
 def _merge_value(original, replacement, label):
@@ -649,9 +649,9 @@ def _merge_value(original, replacement, label):
             result[key] = copy.deepcopy(replacement)
 ```
 
-- [ ] **Step 4: 确认通过**：`test_params.py` 全部通过
+- [x] **Step 4: 确认通过**：`test_params.py` 26 passed。用真实 profile 走 `build_params`：插件 2→3、critics 减 1、behavior_plugins 减 1 都接受；`width: 5.0` 与长度不对的 `max_velocity` 仍拒绝；拼错的键在 stderr 打印 `警告: overrides 新增了模板里没有的键 params.controller_server.ros__parameters.controller_freqency；…`
 
-- [ ] **Step 5: 同步文档并提交**：§7.2 第 2 步改写列表与新键规则；§11 的 `test_params.py` 行与 §12 “Nav2 参数类型” 行同步
+- [x] **Step 5: 同步文档并提交**：§7.2 第 2 步改写列表与新键规则；§11 的 `test_params.py` 行与 §12 “Nav2 参数类型” 行同步
 
 ---
 

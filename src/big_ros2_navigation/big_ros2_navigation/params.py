@@ -1,6 +1,7 @@
 """Build typed Nav2 parameter files from distro templates and site overrides."""
 import copy
 from pathlib import Path
+import sys
 import tempfile
 
 import yaml
@@ -71,12 +72,20 @@ def _merge_value(original, replacement, label):
     if isinstance(replacement, dict):
         raise ParamsError(f'{label} 不能把非映射覆盖为映射')
     if isinstance(original, list):
-        if not isinstance(replacement, list) or len(original) != len(replacement):
-            raise ParamsError(f'{label} 列表覆盖必须保持原长度')
-        return [
-            _compatible_scalar(old, new, f'{label}[{index}]')
-            for index, (old, new) in enumerate(zip(original, replacement))
-        ]
+        if not isinstance(replacement, list):
+            raise ParamsError(f'{label} 列表覆盖必须是列表')
+        if original and not all(isinstance(item, str) for item in original):
+            # 数值向量（如 max_velocity 的 x/y/yaw 分量）：每个位置含义固定，长度不能变
+            if len(original) != len(replacement):
+                raise ParamsError(f'{label} 列表覆盖必须保持原长度')
+            return [
+                _compatible_scalar(old, new, f'{label}[{index}]')
+                for index, (old, new) in enumerate(zip(original, replacement))
+            ]
+        # 插件名、critic 名一类的字符串列表：允许增减元素，整体替换
+        if any(not isinstance(item, str) for item in replacement):
+            raise ParamsError(f'{label} 列表元素必须是字符串')
+        return list(replacement)
     return _compatible_scalar(original, replacement, label)
 
 
@@ -87,6 +96,9 @@ def merge_overrides(template, overrides, _root_label='params'):
     for key, replacement in overrides.items():
         label = f'{_root_label}.{key}'
         if key not in result:
+            # 模板外的参数 Nav2 不报错也不生效，拼错的键只有这里能提醒
+            print(f'警告: overrides 新增了模板里没有的键 {label}；请确认不是拼错'
+                  '（模板外的参数 Nav2 不会报错）', file=sys.stderr)
             result[key] = copy.deepcopy(replacement)
         else:
             result[key] = _merge_value(result[key], replacement, label)
