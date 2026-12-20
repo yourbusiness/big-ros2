@@ -485,35 +485,32 @@ def test_found_sites_satisfy_generic_contract(capsys):
 
 **Files:**
 - Modify: `src/big_ros2_bringup/launch/mapping.launch.py`、`patrol.launch.py`
+- 不改: `big_ros2_core`（两处各 3 行，按“第 2 次重复先不抽象”的规则内联）
 - Test: `test_mapping_launch.py`、`test_patrol_launch.py`、`test_launch_args.py`
 - Docs: `docs/index.md` §7.1、§12
 
-- [ ] **Step 1: 把两个“明确拒绝”的测试改成期望 `SystemExit`，并加缺 site 的测试**
+- [x] **Step 1: 把两个“明确拒绝”的测试改成期望 `SystemExit`，并加“没选 site”的测试**
 
 ```python
-def test_missing_site_is_reported_as_one_line_without_traceback(tmp_path, monkeypatch, capsys):
+def test_missing_site_is_reported_as_one_line_without_traceback(
+        tmp_path, monkeypatch, capsys):
+    """直接 ros2 launch 时异常会被 launch 包成一段 traceback；配置问题只报一行原因。"""
     monkeypatch.delenv('BIG_ROS2_SITE', raising=False)
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as excinfo:
         load_launch().generate_launch_description()
     assert excinfo.value.code == 1
     err = capsys.readouterr().err
-    assert err.startswith('错误: mapping.launch.py 无法启动：必须通过 --site 或 BIG_ROS2_SITE 选择 site')
+    assert err.startswith(
+        '错误: mapping.launch.py 无法启动：必须通过 --site 或 BIG_ROS2_SITE 选择 site')
     assert 'Traceback' not in err
 ```
 
-capability / task / 地图的拒绝统一改为：
+capability / task / 地图的拒绝统一改为 `pytest.raises(SystemExit)` + `excinfo.value.code == 1` + stderr 含关键字；两个测试文件里不再用到的 `ConfigError` / `SiteConfigError` import 一并去掉。
 
-```python
-    with pytest.raises(SystemExit) as excinfo:
-        launch.generate_launch_description()
-    assert excinfo.value.code == 1
-    assert '<关键字>' in capsys.readouterr().err
-```
+- [x] **Step 2: 确认失败**（实测）：4 个测试红，抛的是 `ProfileConfigError` / `SiteConfigError`，`pytest.raises(SystemExit)` 没接住
 
-- [ ] **Step 2: 确认失败**：`SiteConfigError` 直接抛出，`pytest.raises(SystemExit)` 没接住
-
-- [ ] **Step 3: 最小实现**（两个文件同形）
+- [x] **Step 3: 最小实现**（两个文件同形）
 
 ```python
 import sys
@@ -525,34 +522,21 @@ def generate_launch_description():
         site.profile.require('mapping')
         spec = resolve_adapter(site.profile.runtime.adapter)
     except ConfigError as exc:
-        # 异常会被 ros2 launch 包成一段 traceback；配置问题只报一行原因
+        # 这里的异常会被 ros2 launch 包成一段 traceback；配置问题只报一行原因并以 1 退出。
+        # 此时还没有任何进程被启动，直接退出不会留下孤儿进程。
         print(f'错误: mapping.launch.py 无法启动：{exc}', file=sys.stderr)
         raise SystemExit(1) from exc
 ```
 
-`patrol.launch.py` 同形，try 块里是：
+`patrol.launch.py` 同形，try 块里是 `require('navigation')`、`require('patrol')`、`require_task()`、`require_map_file()`，报错前缀是 `错误: patrol.launch.py 无法启动：`。
 
-```python
-        site = load_site_and_profile()
-        site.profile.require('navigation')
-        site.profile.require('patrol')
-        site.require_task()
-        site.require_map_file()
-        spec = resolve_adapter(site.profile.runtime.adapter)
-```
-
-报错前缀是 `错误: patrol.launch.py 无法启动：`。
-
-`test_launch_args.py` 冷启动分支把 `return` 换成真实命令行断言：
+`test_launch_args.py` 的冷启动分支把 `return` 换成真实命令行断言：
 
 ```python
     if site.task is None or not site.map_yaml.is_file():
-        # 冷启动 site：巡检层必须拒绝启动，并且只报一行原因
-        env = os.environ.copy()
-        env['BIG_ROS2_SITE'] = str(site.site_path)
-        rejected = subprocess.run(
-            ['ros2', 'launch', 'big_ros2_bringup', 'patrol.launch.py', '--show-args'],
-            capture_output=True, text=True, env=env, timeout=30)
+        # 冷启动 site（方案 4.2 的第一级）：巡检层必须拒绝启动，
+        # 并且只报一行原因，而不是让 ros2 launch 甩一段 traceback
+        rejected = show_args('big_ros2_bringup', 'patrol.launch.py', site.site_path)
         assert rejected.returncode == 1, rejected.stdout + rejected.stderr
         assert 'Traceback' not in rejected.stderr
         assert ('site 未配置 task_config' in rejected.stderr
@@ -560,9 +544,13 @@ def generate_launch_description():
         return
 ```
 
-- [ ] **Step 4: 确认通过**，并用真实命令行复验：`BIG_ROS2_SITE=<冷启动 site.yaml> ros2 launch big_ros2_bringup patrol.launch.py --show-args` → 退出码 1、stderr 只有一行 `错误: patrol.launch.py 无法启动：…`
+（`show_args` 是从 `run_show_args` 里拆出来的“只跑不判”，后者继续负责断言成功。）
 
-- [ ] **Step 5: 同步文档并提交**：§7.1 加“配置错误只打印一行原因并以 1 退出（`SystemExit`），`navigation.launch.py` 由 launch 报一行”；§12 加一行
+- [x] **Step 4: 确认通过**：两个 launch 测试文件 14 passed；真实命令行——冷启动 site 上 `patrol.launch.py --show-args` 退出码 1、输出一行 `错误: patrol.launch.py 无法启动：site 未配置 task_config：先完成建图并测绘点位`；没选 site 时一行并列出可用 site；现有站点 `--show-args` 照常输出。临时撤回两个 launch 的改动时，`test_launch_args.py` 在冷启动 site 上失败（`assert 'Traceback' not in ...`），恢复后通过
+
+- [x] **Step 5: 同步文档并提交**：§7.1 加一行原因加退出码 1 的说明、`navigation.launch.py` 由 launch 自己报一行；§11 bringup 行、§12 新增“直接 `ros2 launch` 遇到配置问题是一段 traceback”
+
+**执行中纠正的两点：**（1）`navigation.launch.py` 不需要改：它的加载在 `OpaqueFunction` 里，launch 会报一行；实测 overrides 类型不合法时 `ros2 launch` 0.5 s 退出、没有残留进程。（2）单独实验里 `OpaqueFunction` 抛普通异常时，已启动的子进程（`sleep 30`）没有随 launch 退出；抛 `SystemExit` 反而 6 s 内全部退出。所以我最初“普通异常会收掉子进程、`SystemExit` 会留孤儿”的推断是反的，已在 §12 按实测写明。
 
 ---
 

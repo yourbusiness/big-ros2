@@ -11,7 +11,6 @@ from launch.event_handlers import OnProcessExit
 from launch.utilities import normalize_to_list_of_substitutions
 from launch_ros.actions import Node
 
-from big_ros2_core.errors import ConfigError, SiteConfigError
 from big_ros2_core.site_config import load_site_and_profile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -154,7 +153,7 @@ def test_generation_wires_adapter_navigation_and_patrol_preflight(
     assert 'site.require_map_file()' in source
 
 
-def test_patrol_capabilities_and_data_are_required(tmp_path, monkeypatch):
+def test_patrol_capabilities_and_data_are_required(tmp_path, monkeypatch, capsys):
     patrol, _, _ = prepare(tmp_path, monkeypatch)
     site = load_site_and_profile()
     for capability in ('navigation', 'patrol'):
@@ -164,13 +163,35 @@ def test_patrol_capabilities_and_data_are_required(tmp_path, monkeypatch):
         monkeypatch.setattr(
             patrol, 'load_site_and_profile',
             lambda profile=profile: replace(site, profile=profile))
-        with pytest.raises(ConfigError, match=capability):
+        with pytest.raises(SystemExit) as excinfo:
             patrol.generate_launch_description()
+        assert excinfo.value.code == 1
+        err = capsys.readouterr().err
+        assert err.startswith('错误: patrol.launch.py 无法启动：')
+        assert capability in err
     monkeypatch.setattr(
         patrol, 'load_site_and_profile', lambda: replace(site, task=None))
-    with pytest.raises(SiteConfigError, match='task'):
+    with pytest.raises(SystemExit) as excinfo:
         patrol.generate_launch_description()
+    assert excinfo.value.code == 1
+    assert 'task_config' in capsys.readouterr().err
     broken = replace(site, map_yaml=site.map_yaml.with_name('missing.yaml'))
     monkeypatch.setattr(patrol, 'load_site_and_profile', lambda: broken)
-    with pytest.raises(SiteConfigError, match='正式地图'):
+    with pytest.raises(SystemExit) as excinfo:
         patrol.generate_launch_description()
+    assert excinfo.value.code == 1
+    assert '正式地图' in capsys.readouterr().err
+
+
+def test_missing_site_is_reported_as_one_line_without_traceback(
+        tmp_path, monkeypatch, capsys):
+    """直接 ros2 launch 时异常会被 launch 包成一段 traceback；配置问题只报一行原因。"""
+    monkeypatch.delenv('BIG_ROS2_SITE', raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as excinfo:
+        load_launch().generate_launch_description()
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith(
+        '错误: patrol.launch.py 无法启动：必须通过 --site 或 BIG_ROS2_SITE 选择 site')
+    assert 'Traceback' not in err

@@ -1,5 +1,6 @@
 """Generic patrol scenario: site adapter, navigation, preflight, and optional RViz."""
 import os
+import sys
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -17,6 +18,7 @@ from launch_ros.actions import Node
 
 from big_ros2_core.adapters import resolve_adapter
 from big_ros2_core.dock_pose import launch_value
+from big_ros2_core.errors import ConfigError
 from big_ros2_core.site_config import load_site_and_profile
 
 
@@ -54,12 +56,18 @@ def rviz_after_preflight(event, context, site):
 
 
 def generate_launch_description():
-    site = load_site_and_profile()
-    site.profile.require('navigation')
-    site.profile.require('patrol')
-    site.require_task()
-    site.require_map_file()
-    spec = resolve_adapter(site.profile.runtime.adapter)
+    try:
+        site = load_site_and_profile()
+        site.profile.require('navigation')
+        site.profile.require('patrol')
+        site.require_task()
+        site.require_map_file()
+        spec = resolve_adapter(site.profile.runtime.adapter)
+    except ConfigError as exc:
+        # 这里的异常会被 ros2 launch 包成一段 traceback；配置问题只报一行原因并以 1 退出。
+        # 此时还没有任何进程被启动，直接退出不会留下孤儿进程。
+        print(f'错误: patrol.launch.py 无法启动：{exc}', file=sys.stderr)
+        raise SystemExit(1) from exc
 
     adapter_path = os.path.join(
         get_package_share_directory(spec.launch_package),

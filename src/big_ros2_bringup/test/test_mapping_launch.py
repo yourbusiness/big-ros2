@@ -10,7 +10,6 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogI
 from launch.utilities import normalize_to_list_of_substitutions
 from launch_ros.actions import Node
 
-from big_ros2_core.errors import ConfigError
 from big_ros2_core.site_config import load_site_and_profile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -140,7 +139,7 @@ def test_generated_adapter_launch_path_is_the_installed_launch_file(
     assert Path(location).is_file()
 
 
-def test_mapping_capability_is_required(tmp_path, monkeypatch):
+def test_mapping_capability_is_required(tmp_path, monkeypatch, capsys):
     mapping, _, _ = prepare(tmp_path, monkeypatch)
     site = load_site_and_profile()
     profile = replace(
@@ -149,8 +148,26 @@ def test_mapping_capability_is_required(tmp_path, monkeypatch):
     monkeypatch.setattr(
         mapping, 'load_site_and_profile',
         lambda: replace(site, profile=profile))
-    with pytest.raises(ConfigError, match='mapping'):
+    with pytest.raises(SystemExit) as excinfo:
         mapping.generate_launch_description()
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith('错误: mapping.launch.py 无法启动：')
+    assert 'mapping' in err
+
+
+def test_missing_site_is_reported_as_one_line_without_traceback(
+        tmp_path, monkeypatch, capsys):
+    """直接 ros2 launch 时异常会被 launch 包成一段 traceback；配置问题只报一行原因。"""
+    monkeypatch.delenv('BIG_ROS2_SITE', raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as excinfo:
+        load_launch().generate_launch_description()
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert err.startswith(
+        '错误: mapping.launch.py 无法启动：必须通过 --site 或 BIG_ROS2_SITE 选择 site')
+    assert 'Traceback' not in err
 
 
 def test_generation_wires_adapter_slam_and_mapping_preflight(

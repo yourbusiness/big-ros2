@@ -24,15 +24,20 @@ def find_site():
     return None
 
 
-def run_show_args(package, launch_file, site_path=None):
-    if shutil.which('ros2') is None or not os.environ.get('ROS_DISTRO'):
-        pytest.skip('需要先 source ROS 环境')
+def show_args(package, launch_file, site_path=None):
+    """跑 ros2 launch ... --show-args，返回结果但不判断成败。"""
     env = os.environ.copy()
     if site_path is not None:
         env['BIG_ROS2_SITE'] = str(site_path)
-    proc = subprocess.run(
+    return subprocess.run(
         ['ros2', 'launch', package, launch_file, '--show-args'],
         capture_output=True, text=True, env=env, timeout=30)
+
+
+def run_show_args(package, launch_file, site_path=None):
+    if shutil.which('ros2') is None or not os.environ.get('ROS_DISTRO'):
+        pytest.skip('需要先 source ROS 环境')
+    proc = show_args(package, launch_file, site_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return proc.stdout + proc.stderr
 
@@ -64,7 +69,13 @@ def test_bringup_launches_list_expected_arguments():
     adapter = run_show_args(spec.launch_package, spec.launch_file)
     assert 'world' in adapter or 'headless' in adapter
     if site.task is None or not site.map_yaml.is_file():
-        # 冷启动 site（方案 4.2 的第一级）：导航层和巡检层本来就不该能启动
+        # 冷启动 site（方案 4.2 的第一级）：巡检层必须拒绝启动，
+        # 并且只报一行原因，而不是让 ros2 launch 甩一段 traceback
+        rejected = show_args('big_ros2_bringup', 'patrol.launch.py', site.site_path)
+        assert rejected.returncode == 1, rejected.stdout + rejected.stderr
+        assert 'Traceback' not in rejected.stderr
+        assert ('site 未配置 task_config' in rejected.stderr
+                or '正式地图不存在' in rejected.stderr)
         return
     patrol = run_show_args(
         'big_ros2_bringup', 'patrol.launch.py', site.site_path)
