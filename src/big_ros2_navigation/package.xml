@@ -9,7 +9,6 @@
 
   <depend>big_ros2_core</depend>
   <depend>launch</depend>
-  <depend>launch_ros</depend>
   <depend>ament_index_python</depend>
   <depend>python3-yaml</depend>
   <depend>nav2_bringup</depend>
