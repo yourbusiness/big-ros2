@@ -243,7 +243,7 @@ class PatrolEngine:
             'next_waypoint': next_waypoint,
             'charging_point': charger.name,
         }
-        simulated = self.profile.runtime.providers.battery == 'scripted'
+        simulated = bool(self.battery.simulated)
         self._emit('battery_low', low.after_waypoint,
                    battery_percent=reading,
                    threshold_percent=low.threshold_percent, simulated=simulated)

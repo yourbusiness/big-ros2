@@ -49,3 +49,9 @@ def test_topic_battery_honours_sampler_expiration():
 
 def test_none_battery_never_reports_a_value():
     assert NoBattery().sample(FIRST) is None
+
+
+def test_only_scripted_battery_is_simulated():
+    assert ScriptedBattery(task()).simulated is True
+    assert TopicBattery(FakeSampler(80.0)).simulated is False
+    assert NoBattery().simulated is False

@@ -3,10 +3,14 @@ from typing import Protocol
 
 
 class BatteryProvider(Protocol):
+    simulated: bool                   # scripted=True；实测或不支持电量=False
+
     def sample(self, waypoint) -> float | None: ...
 
 
 class ScriptedBattery:
+    simulated = True
+
     def __init__(self, task):
         self._low_battery = task.policy.low_battery
 
@@ -18,6 +22,8 @@ class ScriptedBattery:
 
 
 class TopicBattery:
+    simulated = False
+
     def __init__(self, sampler):
         self._sampler = sampler
 
@@ -26,5 +32,7 @@ class TopicBattery:
 
 
 class NoBattery:
+    simulated = False
+
     def sample(self, waypoint):
         return None

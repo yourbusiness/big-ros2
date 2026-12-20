@@ -128,9 +128,8 @@ def make_task(waypoints, low_battery=None, charging_duration=0.01,
         charging_point=charger, policy=policy)
 
 
-def make_profile(battery='scripted'):
+def make_profile():
     return SimpleNamespace(
-        runtime=SimpleNamespace(providers=SimpleNamespace(battery=battery)),
         frames=SimpleNamespace(map='map', odom='odom', base='base_footprint'))
 
 
@@ -277,6 +276,25 @@ def test_battery_unsupported_is_recorded_and_patrol_continues(tmp_path):
     assert engine.run() == 'succeeded'
     assert engine.summary['recharge'] is None
     assert 'battery_unsupported' in [e['event'] for e in events(reporter)]
+
+
+def test_recharge_simulated_flag_follows_the_battery_provider(tmp_path):
+    task = make_task(
+        [waypoint('pt_01'), waypoint('pt_02', x=2.0)],
+        low_battery=LowBatteryPolicy(
+            after_waypoint='pt_01', battery_percent=15.0, threshold_percent=20.0))
+
+    class MeasuredBattery:        # 读数是实测的，即使 profile 里写的是 scripted
+        simulated = False
+
+        def sample(self, waypoint):
+            return 15.0
+
+    engine, reporter = build_engine(tmp_path, task, battery=MeasuredBattery())
+    assert engine.run() == 'succeeded'
+    assert engine.summary['recharge']['simulated'] is False
+    battery_low = next(e for e in events(reporter) if e['event'] == 'battery_low')
+    assert battery_low['simulated'] is False
 
 
 def test_pose_failed_retries_then_skips_with_reason(tmp_path):
