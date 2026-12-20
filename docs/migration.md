@@ -196,7 +196,8 @@ test discrepancies. The user approved three groups of fixes, each fixed
 test-first in its own commit on `main`: dependency declarations, deprecated
 usage, dead values and hygiene; `build_command` extraction and
 `standard_args` wiring; restoring test assertions lost in the migration and
-correcting the blueprint. 24 commits on top of `5767bad`.
+correcting the blueprint. All commits of this round are on top of `5767bad`
+(see `git log 5767bad..`).
 
 Two real defects were found while writing the plan and fixed in the same round:
 
