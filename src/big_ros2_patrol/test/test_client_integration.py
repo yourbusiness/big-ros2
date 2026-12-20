@@ -1,4 +1,5 @@
 """Real PatrolClient wiring over a fake Nav2 action server and fake sensors."""
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -55,7 +56,10 @@ def test_payload_config_failure_creates_no_result_directory(
          ('pt_02', 8.0, 2.15, ('capture',))],
         low_battery=True)
     site = load_site_and_profile(site_path)
-    site.measurements.unlink()
+    # measurements.yaml 只在加载 site 时读一次，解析结果随 ResolvedSite 带下去，所以加载完
+    # 再删文件已不影响这个 site；这里让解析结果缺失来触发 payload 构造失败。文件缺失本身
+    # 在加载阶段就报错（core 的 test_missing_measurements_file_fails_at_load）。
+    site = replace(site, measurement_values=None)
     with pytest.raises(ConfigError):
         PatrolClient(site)
     assert not output_root.exists()

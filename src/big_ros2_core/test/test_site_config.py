@@ -108,6 +108,27 @@ def test_complete_site_loads_task_and_measurements(tmp_path, monkeypatch):
     assert site.rviz.mapping is None
 
 
+def test_loaded_site_carries_the_parsed_measurements(tmp_path, monkeypatch):
+    """measurements.yaml 只在加载 site 时解析一次，结果随 ResolvedSite 带下去。"""
+    assert load(tmp_path, monkeypatch, with_task=False).measurement_values is None
+    site = load(tmp_path, monkeypatch, with_task=True)
+    assert set(site.measurement_values) == {
+        waypoint.name for waypoint in site.require_task().waypoints}
+    first = site.require_task().waypoints[0].name
+    assert site.measurement_values[first]['illumination_lux'] == 300.0
+
+
+def test_missing_measurements_file_fails_at_load(tmp_path, monkeypatch):
+    """文件只读一次：measurements.yaml 不在就在加载 site 时报错，不留到构造 provider 时。"""
+    monkeypatch.setattr(
+        'big_ros2_core.site_config.resolve_adapter',
+        lambda adapter_id: adapter())
+    site_path = make_site(tmp_path, with_task=True)
+    (site_path.parent / 'measurements.yaml').unlink()
+    with pytest.raises(SiteConfigError, match='measurements'):
+        load_site_and_profile(str(site_path), tmp_path, {})
+
+
 def test_adapter_mode_world_slam_and_task_frame_are_cross_checked(tmp_path, monkeypatch):
     with pytest.raises(SiteConfigError, match='mode'):
         load(tmp_path, monkeypatch, spec=adapter(mode='real'))

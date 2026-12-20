@@ -6,7 +6,12 @@ import pytest
 import yaml
 
 from big_ros2_core.robot_profile import ProviderSelection
-from big_ros2_core.task_config import CapturePolicy, LowBatteryPolicy, Waypoint
+from big_ros2_core.task_config import (
+    CapturePolicy,
+    LowBatteryPolicy,
+    Waypoint,
+    load_measurements,
+)
 from big_ros2_payload.battery import NoBattery, ScriptedBattery, TopicBattery
 from big_ros2_payload.capture import CameraCapture, NoCapture
 from big_ros2_payload.charging import ManualCharging, TimedCharging
@@ -42,8 +47,17 @@ def write_measurements(tmp_path, synthetic=True):
     return path
 
 
+def loaded_site(tmp_path, synthetic=True):
+    """加载 site 之后的样子：measurements 是路径，measurement_values 是解析过的数据。"""
+    path = write_measurements(tmp_path, synthetic=synthetic)
+    provider = 'synthetic' if synthetic else 'table'
+    return SimpleNamespace(
+        measurements=path,
+        measurement_values=load_measurements(path, TASK, provider))
+
+
 def test_factory_returns_four_selected_providers(tmp_path):
-    site = SimpleNamespace(measurements=write_measurements(tmp_path))
+    site = loaded_site(tmp_path)
     bundle = build_payload(profile(), site, TASK, object())
     assert isinstance(bundle.capture, CameraCapture)
     assert isinstance(bundle.measurements, SyntheticMeasurements)
@@ -53,7 +67,7 @@ def test_factory_returns_four_selected_providers(tmp_path):
 
 
 def test_factory_supports_table_topic_and_manual(tmp_path):
-    site = SimpleNamespace(measurements=write_measurements(tmp_path, synthetic=False))
+    site = loaded_site(tmp_path, synthetic=False)
     sampler = SimpleNamespace(battery_percent=lambda: 80.0)
     bundle = build_payload(
         profile(measurements='table', battery='battery_topic', charging='manual'),
@@ -67,7 +81,7 @@ def test_factory_supports_table_topic_and_manual(tmp_path):
 def test_factory_supports_all_none_providers():
     bundle = build_payload(
         profile(capture='none', measurements='none', battery='none'),
-        SimpleNamespace(measurements=None), TASK, object())
+        SimpleNamespace(measurements=None, measurement_values=None), TASK, object())
     assert isinstance(bundle.capture, NoCapture)
     assert isinstance(bundle.measurements, NoMeasurements)
     assert isinstance(bundle.battery, NoBattery)
@@ -75,7 +89,7 @@ def test_factory_supports_all_none_providers():
 
 
 def test_factory_rejects_docking_and_unknown_provider(tmp_path):
-    site = SimpleNamespace(measurements=write_measurements(tmp_path))
+    site = loaded_site(tmp_path)
     with pytest.raises(PayloadConfigError, match='docking.*未实现'):
         build_payload(profile(charging='docking'), site, TASK, object())
     with pytest.raises(PayloadConfigError, match='未知 capture provider'):
@@ -85,6 +99,18 @@ def test_factory_rejects_docking_and_unknown_provider(tmp_path):
 def test_factory_requires_measurements_path_for_file_providers():
     with pytest.raises(PayloadConfigError, match='measurements'):
         build_payload(profile(), SimpleNamespace(measurements=None), TASK, object())
+
+
+def test_factory_reuses_measurements_parsed_by_site_loading(monkeypatch):
+    """measurements.yaml 只在加载 site 时读一次；build_payload 不再碰文件。"""
+    site = SimpleNamespace(
+        measurements='/must/not/be/read.yaml',
+        measurement_values={WP.name: {'illumination_lux': 300.0, 'ranges': {}}})
+    monkeypatch.setattr(
+        'big_ros2_core.task_config.load_measurements',
+        lambda *args: pytest.fail('build_payload 不应该再读 measurements 文件'))
+    bundle = build_payload(profile(), site, TASK, object())
+    assert bundle.measurements.lookup(WP)['illumination_lux'] == 300.0
 
 
 def test_payload_production_modules_have_no_ros_or_engine_dependency():

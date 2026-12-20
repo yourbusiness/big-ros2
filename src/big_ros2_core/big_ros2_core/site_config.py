@@ -82,6 +82,7 @@ class ResolvedSite:
     adapter_args: dict
     runtime_env: Path | None
     runtime_pattern: str
+    measurement_values: dict | None = None    # 第二级校验时解析并校验过的 measurements 数据
 
     def require_task(self):
         if self.task is None:
@@ -257,6 +258,7 @@ def _load(site_ref, workspace_root, env):
     task = None
     task_yaml = None
     measurements = None
+    measurement_values = None
     if config.task_config:
         task_yaml = resolve_asset(
             config.task_config, site_dir, workspace_root=workspace, env=env)
@@ -267,12 +269,13 @@ def _load(site_ref, workspace_root, env):
                 raise ValueError('table/synthetic measurements provider 要求 measurements.yaml')
             measurements = resolve_asset(
                 config.measurements, site_dir, workspace_root=workspace, env=env)
-            values = load_measurements(
+            measurement_values = load_measurements(
                 measurements, task, profile.runtime.providers.measurements)
             if 'illumination_range' in task.policy.capture.conditions:
                 for waypoint in task.waypoints:
                     if ('check_conditions' in waypoint.actions
-                            and 'illumination_lux' not in values[waypoint.name]):
+                            and 'illumination_lux'
+                            not in measurement_values[waypoint.name]):
                         raise ValueError(
                             f'点位 {waypoint.name} 缺少 illumination_lux')
     rviz_raw = require_mapping(config.rviz or {}, 'site.rviz', ('mapping', 'patrol'))
@@ -295,6 +298,7 @@ def _load(site_ref, workspace_root, env):
         adapter_args=_adapter_args(config.adapter_args),
         runtime_env=_optional_asset(config.runtime_env, site_dir, workspace, env),
         runtime_pattern=config.runtime_pattern,
+        measurement_values=measurement_values,
     )
 
 

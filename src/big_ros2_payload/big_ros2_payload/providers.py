@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 
 from big_ros2_core.errors import ConfigError
-from big_ros2_core.task_config import load_measurements
 
 from .battery import NoBattery, ScriptedBattery, TopicBattery
 from .capture import CameraCapture, NoCapture
@@ -30,17 +29,17 @@ def _capture(provider_id, profile, task):
     raise PayloadConfigError(f'未知 capture provider: {provider_id}')
 
 
-def _measurements(provider_id, site, task):
+def _measurements(provider_id, site):
     if provider_id == 'none':
         return NoMeasurements()
     if provider_id not in ('table', 'synthetic'):
         raise PayloadConfigError(f'未知 measurements provider: {provider_id}')
-    if site.measurements is None:
+    if site.measurements is None or site.measurement_values is None:
         raise PayloadConfigError(
             f'measurements provider={provider_id} 需要 site.measurements 文件')
-    data = load_measurements(site.measurements, task, provider_id)
+    # 加载 site 时已经解析并校验过（第二级校验），这里不再读盘
     cls = TableMeasurements if provider_id == 'table' else SyntheticMeasurements
-    return cls(data)
+    return cls(site.measurement_values)
 
 
 def _battery(provider_id, task, sampler):
@@ -67,7 +66,7 @@ def build_payload(profile, site, task, sampler):
     providers = profile.runtime.providers
     return PayloadBundle(
         capture=_capture(providers.capture, profile, task),
-        measurements=_measurements(providers.measurements, site, task),
+        measurements=_measurements(providers.measurements, site),
         battery=_battery(providers.battery, task, sampler),
         charging=_charging(providers.charging),
     )
