@@ -1,5 +1,6 @@
 import pytest
 
+from big_ros2_core import sampler
 from big_ros2_core.providers import provider_ids, require_provider
 from big_ros2_core.sampler import PoseLookup
 
@@ -18,3 +19,10 @@ def test_provider_registry_is_closed_and_kind_specific():
 
 def test_pose_lookup_has_a_nullable_pose_and_error():
     assert PoseLookup(pose=None, error='timeout').error == 'timeout'
+
+
+def test_odom_stale_after_s_is_at_least_one_second_or_three_periods():
+    assert sampler.odom_stale_after_s(10.0) == 1.0     # 3 个周期只有 0.3 s，取下限
+    assert sampler.odom_stale_after_s(100.0) == 1.0
+    assert sampler.odom_stale_after_s(2.0) == 1.5      # 低频时按 3 个周期放宽
+    assert sampler.odom_stale_after_s(0.5) == 6.0

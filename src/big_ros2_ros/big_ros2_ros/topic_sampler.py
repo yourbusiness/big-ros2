@@ -8,7 +8,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import BatteryState, Image
 from tf2_ros import Buffer, TransformListener
 
-from big_ros2_core.sampler import PoseLookup
+from big_ros2_core.sampler import PoseLookup, odom_stale_after_s
 from .preflight_rules import normalized_battery
 
 
@@ -20,10 +20,11 @@ class TopicSampler:
         self._node = node
         self._clock = clock
         self._battery_timeout_s = profile.sensors.battery_timeout_s
+        self._speed_stale_after_s = odom_stale_after_s(profile.sensors.odom_min_rate_hz)
         self._lock = threading.Lock()
         self._image = None
         self._image_received_at = None
-        self._speeds = None
+        self._speeds = None             # (linear, angular, 收到时刻)
         self._battery_value = None
         self._battery_received_at = None
         self._pose_request = None
@@ -43,7 +44,7 @@ class TopicSampler:
     def _on_odom(self, message):
         twist = message.twist.twist
         with self._lock:
-            self._speeds = (twist.linear.x, twist.angular.z)
+            self._speeds = (twist.linear.x, twist.angular.z, self._clock())
 
     def _on_image(self, message):
         with self._lock:
@@ -57,12 +58,21 @@ class TopicSampler:
             self._battery_received_at = self._clock()
 
     def linear_speed(self):
-        with self._lock:
-            return self._speeds[0] if self._speeds is not None else None
+        speeds = self._fresh_speeds()
+        return None if speeds is None else speeds[0]
 
     def angular_speed(self):
+        speeds = self._fresh_speeds()
+        return None if speeds is None else speeds[1]
+
+    def _fresh_speeds(self):
         with self._lock:
-            return self._speeds[1] if self._speeds is not None else None
+            if self._speeds is None:
+                return None
+            linear, angular, received_at = self._speeds
+            if self._clock() - received_at > self._speed_stale_after_s:
+                return None            # 里程计断流：旧速度不能当成“现在的速度”
+            return linear, angular
 
     def image_age(self):
         with self._lock:

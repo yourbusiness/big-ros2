@@ -20,10 +20,11 @@ class FakeClock:
         return self.value
 
 
-def profile(capture='camera_topic', battery='/battery'):
+def profile(capture='camera_topic', battery='/battery', odom_min_rate_hz=10.0):
     return SimpleNamespace(
         topics=SimpleNamespace(odom='/odom', camera='/camera', battery=battery),
-        sensors=SimpleNamespace(battery_timeout_s=5.0),
+        sensors=SimpleNamespace(
+            battery_timeout_s=5.0, odom_min_rate_hz=odom_min_rate_hz),
         runtime=SimpleNamespace(providers=SimpleNamespace(capture=capture)),
     )
 
@@ -82,6 +83,34 @@ def test_odom_and_image_callbacks_publish_lock_protected_snapshots(node):
     clock.value = 15.01
     assert not sampler.image_fresh(5.0)
     assert sampler.latest_image() is image
+
+
+def test_odom_speed_snapshot_expires_without_new_messages(node):
+    clock = FakeClock()
+    sampler = TopicSampler(node, profile(), clock=clock)   # 10 Hz → 有效期 1.0 s
+    odom = Odometry()
+    odom.twist.twist.linear.x = 0.3
+    sampler._on_odom(odom)
+    clock.value += 1.0                 # 恰好等于有效期仍然有效
+    assert sampler.linear_speed() == 0.3 and sampler.angular_speed() == 0.0
+    clock.value += 0.01                # 里程计断流：旧速度不能当成“现在的速度”
+    assert sampler.linear_speed() is None and sampler.angular_speed() is None
+    fresh = Odometry()
+    fresh.twist.twist.linear.x = -0.2
+    sampler._on_odom(fresh)
+    assert sampler.linear_speed() == -0.2
+
+
+def test_odom_speed_window_follows_profile_minimum_rate(node):
+    clock = FakeClock()
+    slow = TopicSampler(node, profile(odom_min_rate_hz=1.0), clock=clock)
+    odom = Odometry()
+    odom.twist.twist.linear.x = 0.3
+    slow._on_odom(odom)
+    clock.value += 2.0                 # 1 Hz 的里程计：有效期放宽到 3 个周期 = 3.0 s
+    assert slow.linear_speed() == 0.3
+    clock.value += 1.01
+    assert slow.linear_speed() is None
 
 
 def test_battery_callback_converts_valid_values_and_rejects_invalid(node):

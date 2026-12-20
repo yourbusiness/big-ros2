@@ -1,6 +1,15 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+# 里程计多久没有新数据就算断流：至少 ODOM_STALE_MIN_S 秒，且不少于 profile 声明最小频率的
+# ODOM_STALE_PERIODS 个周期。TopicSampler 的速度快照和 route_driver 的停车判定共用这一条规则。
+ODOM_STALE_MIN_S = 1.0
+ODOM_STALE_PERIODS = 3.0
+
+
+def odom_stale_after_s(odom_min_rate_hz: float) -> float:
+    return max(ODOM_STALE_MIN_S, ODOM_STALE_PERIODS / float(odom_min_rate_hz))
+
 
 @dataclass(frozen=True)
 class PoseLookup:

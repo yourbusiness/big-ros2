@@ -187,7 +187,7 @@ Run: `colcon test && colcon test-result --verbose` → 0 failures；`git commit`
 - Test: `src/big_ros2_ros/test/test_topic_sampler.py`（helper `profile()` 加 `odom_min_rate_hz=10.0`：生产代码开始读这个字段）
 - Docs: `docs/index.md` §5 `Sampler` 协议、§4.1、§11、§12
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `test_primitives.py`：
 
@@ -218,9 +218,9 @@ def test_odom_speed_snapshot_expires_without_new_messages(node):
     assert sampler.linear_speed() == -0.2
 ```
 
-- [ ] **Step 2: 确认失败**：core 测试 `ImportError`/`NameError`；sampler 测试 `assert None == 0.3` 失败
+- [x] **Step 2: 确认失败**（实测）：core `AttributeError: module 'big_ros2_core.sampler' has no attribute 'odom_stale_after_s'`；sampler 两个新测试 `assert 0.3 is None`
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 `sampler.py`：
 
@@ -267,11 +267,13 @@ from big_ros2_core.sampler import PoseLookup, odom_stale_after_s
         return None if speeds is None else speeds[1]
 ```
 
-- [ ] **Step 4: 确认通过**：`big_ros2_core`、`big_ros2_ros` 两个包的测试
+- [x] **Step 4: 确认通过**：core 147 passed、ros 47 passed、patrol 44 passed；全量 `colcon test` 415 tests, 0 failures, 0 skipped
 
-- [ ] **Step 5: 同步文档并提交**
+  另加端到端回归测试 `test_client_integration.py::test_odom_loss_makes_engine_skip_instead_of_trusting_stale_speeds`：真实 `PatrolClient` 在第一段导航结束后停掉假里程计，等到快照确实过期再做条件判定，断言该点以“没有里程计”跳过。临时撤回 `topic_sampler.py` 的改动时该测试失败（`assert 'succeeded' == 'completed_with_skips'`），恢复后通过。
 
-§5 `Sampler` 协议里两行加注释：`def linear_speed(self) -> float | None: ...   # 最近一帧；里程计断流超过有效期返回 None`；有效期规则写在协议下方一句话：`odom_stale_after_s(profile.sensors.odom_min_rate_hz)` = `max(1.0 s, 3 个最小周期)`，`route_driver` 共用。
+- [x] **Step 5: 同步文档并提交**
+
+§4.1 `sampler.py` 一行、§5 `Sampler` 协议两行加注释并新增一条 `linear_speed()/angular_speed()` 的有效期说明；§11 的 ros、patrol 两行、§12 新增“里程计断流后拿旧数据判定停稳 / 盲开”一行
 
 ---
 

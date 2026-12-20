@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 
 import pytest
 import rclpy
@@ -14,6 +15,7 @@ from fake_robot import (  # noqa: E402
     FakeWorld, PNG_SIGNATURE, copy_site_with_task,
 )
 from big_ros2_core.adapters import RobotAdapterSpec  # noqa: E402
+from big_ros2_core.sampler import odom_stale_after_s  # noqa: E402
 from big_ros2_core.site_config import load_site_and_profile  # noqa: E402
 from big_ros2_patrol.node import PatrolClient  # noqa: E402
 
@@ -137,6 +139,54 @@ def run_client(world, site_path, monkeypatch, tmp_path):
         client.reporter.records_path.read_text(encoding='utf-8').splitlines()
     ]
     return status, summary, [event['event'] for event in events]
+
+
+def test_odom_loss_makes_engine_skip_instead_of_trusting_stale_speeds(
+        world, tmp_path, monkeypatch):
+    monkeypatch.setenv('BIG_ROS2_OUTPUT_ROOT', str(tmp_path / 'out'))
+    world.sensors.pose = FAKE_POSE
+    site = load_site_and_profile(copy_site_with_task(
+        tmp_path,
+        [('pt_01', 8.5, 2.15, ('check_conditions',)),
+         ('pt_02', 8.0, 2.15, ('capture',))],
+        low_battery=True))
+    client = PatrolClient(site)
+    odom_timer = next(
+        timer for timer in world.sensors.timers
+        if timer.callback == world.sensors._publish_odom)
+    # 停发之后可能还有在途的一帧，多留 0.1 s（假里程计周期 0.05 s 的两倍）
+    dead_for = odom_stale_after_s(site.profile.sensors.odom_min_rate_hz) + 0.1
+    real_inspect = client.engine._inspect
+
+    def inspect_after_odom_loss(waypoint):
+        # 第一段导航结束时里程计断流；等到速度快照确实过期，再让引擎做条件判定
+        deadline = time.monotonic() + 5.0
+        while client.sampler._speeds is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        odom_timer.cancel()
+        stopped_at = time.monotonic()
+        while time.monotonic() - stopped_at < dead_for:
+            time.sleep(0.01)
+        return real_inspect(waypoint)
+
+    monkeypatch.setattr(client.engine, '_inspect', inspect_after_odom_loss)
+    executor = SingleThreadedExecutor()
+    executor.add_node(client)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    try:
+        status = client.run_mission()
+    finally:
+        executor.shutdown(timeout_sec=5.0)
+        thread.join(timeout=5.0)
+        client.destroy_node()
+        odom_timer.reset()            # world 由整个模块共用：恢复里程计
+
+    assert status == 'completed_with_skips'
+    first, second = client.reporter.point_results
+    assert first['name'] == 'pt_01' and first['status'] == 'skipped'
+    assert '没有里程计' in first['reason']
+    assert second['name'] == 'pt_02' and second['status'] == 'succeeded'
 
 
 def test_task_action_variants_run_without_code_changes(world, tmp_path, monkeypatch):
