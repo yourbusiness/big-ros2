@@ -24,6 +24,7 @@ from big_ros2_core.errors import ConfigError
 from big_ros2_core.pose_utils import quaternion_to_yaw
 from big_ros2_core.sampler import odom_stale_after_s
 from big_ros2_core.site_config import load_site_and_profile
+from big_ros2_ros.cmd_vel import build_command
 
 
 def normalize_angle(angle: float) -> float:
@@ -86,21 +87,6 @@ def load_route(path: Path, profile):
         parsed.append(item)
     route['segments'] = parsed
     return route
-
-
-def build_command(cmd_vel_type, frame_id, stamp, linear_x, angular_z):
-    """构造 Twist 或 TwistStamped 命令；stamped 必须填 frame 与时间戳。"""
-    if cmd_vel_type == 'TwistStamped':
-        message = TwistStamped()
-        message.header.frame_id = frame_id
-        message.header.stamp = stamp
-        twist = message.twist
-    else:
-        message = Twist()
-        twist = message
-    twist.linear.x = float(linear_x)
-    twist.angular.z = float(angular_z)
-    return message
 
 
 class RouteDriver(Node):

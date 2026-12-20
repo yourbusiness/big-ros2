@@ -16,6 +16,7 @@ from rclpy.parameter import Parameter
 
 from big_ros2_core.errors import ConfigError
 from big_ros2_core.site_config import load_site_and_profile
+from big_ros2_ros.cmd_vel import build_command
 
 from .arrow_keys import ArrowKeyDecoder, TeleopState
 
@@ -26,20 +27,6 @@ HELP = (
     '\n方向键遥控：↑ 前进  ↓ 后退  ← 左转  → 右转  空格 停  Ctrl-C 退出\n'
     '按住才走，松开后约 {timeout:.1f} s 停车。\n'
 )
-
-
-def build_command(cmd_vel_type, frame_id, stamp, linear_x, angular_z):
-    if cmd_vel_type == 'TwistStamped':
-        message = TwistStamped()
-        message.header.frame_id = frame_id
-        message.header.stamp = stamp
-        twist = message.twist
-    else:
-        message = Twist()
-        twist = message
-    twist.linear.x = float(linear_x)
-    twist.angular.z = float(angular_z)
-    return message
 
 
 def parse_args(argv=None):

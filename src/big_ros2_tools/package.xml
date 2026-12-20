@@ -11,6 +11,7 @@
   <depend>big_ros2_core</depend>
   <depend>geometry_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>big_ros2_ros</depend>
   <test_depend>python3-pytest</test_depend>
 
   <export>
