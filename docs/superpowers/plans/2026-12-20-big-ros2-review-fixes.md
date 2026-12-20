@@ -47,10 +47,11 @@ Result: `Summary: 9 packages finished`、`Summary: 409 tests, 0 errors, 0 failur
 - Test: `src/big_ros2_mapping/test/test_route_driver.py`
 - Docs: `docs/index.md` §7.3 末段、§12 表
 
-- [ ] **Step 1: 写失败测试**（追加到 `test_route_driver.py`；新增 import：`os` 不需要，`signal`、`subprocess`、`sys`、`time`、`Odometry`、`rclpy`、`SingleThreadedExecutor`）
+- [x] **Step 1: 写失败测试**（追加到 `test_route_driver.py`；新增 import：`signal`、`subprocess`、`sys`、`time`、`nav_msgs.msg.Odometry`、`rclpy`、`SingleThreadedExecutor`）
 
 ```python
 SIGINT_DRIVER_SCRIPT = """
+import signal
 import sys
 from types import SimpleNamespace
 from big_ros2_mapping import route_driver
@@ -61,6 +62,9 @@ profile = SimpleNamespace(
     topics=SimpleNamespace(odom='/site/odom', cmd_vel='/site/cmd_vel', cmd_vel_type='Twist'),
     motion=SimpleNamespace(max_linear_speed_mps=0.5, max_angular_speed_rps=1.9))
 route_driver.load_site_and_profile = lambda ref: SimpleNamespace(profile=profile)
+if sys.argv[2] == 'ignored':
+    # 等价于从忽略 SIGINT 的父进程启动（非交互 shell 的后台任务就是这种）
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 sys.exit(route_driver.main(['--site', 'unused', '--route', sys.argv[1]]))
 """
 
@@ -80,10 +84,12 @@ def odometry():
     return message
 
 
-def test_main_publishes_stop_and_exits_cleanly_on_sigint(tmp_path, ros_context):
+@pytest.mark.parametrize('inherited_sigint', ['default', 'ignored'])
+def test_main_publishes_stop_and_exits_cleanly_on_sigint(
+        tmp_path, ros_context, inherited_sigint):
     route_path = write_route(tmp_path)
     driver = subprocess.Popen(
-        [sys.executable, '-c', SIGINT_DRIVER_SCRIPT, str(route_path)],
+        [sys.executable, '-c', SIGINT_DRIVER_SCRIPT, str(route_path), inherited_sigint],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         start_new_session=True)
     helper = rclpy.create_node('test_route_driver_helper')
@@ -113,7 +119,12 @@ def test_main_publishes_stop_and_exits_cleanly_on_sigint(tmp_path, ros_context):
         assert moving
         driver.send_signal(signal.SIGINT)     # 等价于终端里的 Ctrl-C
         record_for(2.0)
-        stdout, stderr = driver.communicate(timeout=20)
+        try:
+            stdout, stderr = driver.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            driver.kill()
+            driver.communicate()
+            stdout, stderr = '', '收到 SIGINT 之后驱动还没有退出'
     finally:
         if driver.poll() is None:
             driver.kill()
@@ -122,42 +133,44 @@ def test_main_publishes_stop_and_exits_cleanly_on_sigint(tmp_path, ros_context):
         executor.shutdown()
         helper.destroy_node()
 
-    assert driver.returncode == 1, stdout + stderr
-    assert '用户中断' in stdout
     assert commands[moving[-1] + 1:], '中断后没有收到任何停车指令'
     assert all(command == (0.0, 0.0) for command in commands[moving[-1] + 1:])
+    assert driver.returncode == 1, stdout + stderr
+    assert '用户中断，停车' in stderr         # rclpy 日志走 stderr
     assert 'RCLError' not in stderr and 'Traceback' not in stderr, stderr
+    assert stdout == ''
 ```
 
-- [ ] **Step 2: 确认测试失败**
+- [x] **Step 2: 确认测试失败**（2026-12-20 实测）
 
 Run: `cd src/big_ros2_mapping && python3 -m pytest test/test_route_driver.py -q -p no:cacheprovider -k sigint`
-Expected: FAIL，断言信息里出现 `RCLError: Failed to publish: publisher's context is invalid`
+Result: `AssertionError: 中断后没有收到任何停车指令 / assert []`。`ignored` 场景在只关 rclpy 处理时也红（SIGINT 之后还在下发非零指令）。
 
-- [ ] **Step 3: 最小实现**
+- [x] **Step 3: 最小实现**
 
 ```python
+import signal
 from rclpy.signals import SignalHandlerOptions
 ```
 
 `main()` 中：
 
 ```python
-    # 默认信号处理会先关 context，finally 里的停车指令就发不出去；关掉它，让 SIGINT 变成 KeyboardInterrupt
+    # rclpy 的默认信号处理会先关掉 context，finally 里的停车指令就发不出去：
+    # 关掉它，让 Ctrl-C 变成普通的 KeyboardInterrupt。
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
+    # 从忽略 SIGINT 的父进程启动时（非交互 shell 的后台任务、nohup），Python 不会自己装
+    # 默认处理；走图工具必须能被 Ctrl-C 停住，所以显式恢复。
+    signal.signal(signal.SIGINT, signal.default_int_handler)
 ```
 
-- [ ] **Step 4: 确认通过**：同 Step 2 命令，Expected: 1 passed
+显式恢复默认 SIGINT 是验证中发现的：只关 rclpy 处理时，继承 `SIG_IGN` 启动的进程会完全忽略 SIGINT（修复前至少还能被打断），属于回退。三种写法在两种启动方式下的实测见 `docs/index.md` §12 新增的那一行。
 
-- [ ] **Step 5: 同步方案文档并提交**
+- [x] **Step 4: 确认通过**：`test_route_driver.py` 26 passed；真实命令行（后台启动、真实 site、假里程计 + `/clock`）退出码 1，日志有 `用户中断，停车`，最后一条行驶指令之后收到 5 条零速，日志里没有 traceback / `RCLError`
 
-`docs/index.md` §12 增一行：
+- [x] **Step 5: 同步方案文档并提交**
 
-```markdown
-| rclpy 默认信号处理让退出前发不出停车指令 | Jazzy 实测：默认处理收到 SIGINT 先关 context，`finally` 里 `publish` 抛 `RCLError`，`spin_once` 抛的是 `ExternalShutdownException`（`except KeyboardInterrupt` 进不去）。要在退出前发停车指令或落盘的节点（`route_driver`、preflight、`big_patrol_client`、`scan_health`）一律 `rclpy.init(..., signal_handler_options=SignalHandlerOptions.NO)`；`teleop_arrow` 在 init 后自己重注册 SIGINT |
-```
-
-§7.3 `route_driver` 那段末尾加：“被 Ctrl-C 中断时先发停车指令再退出，退出码 1 表示路线没跑完。”
+`docs/index.md` §12 在“rclpy 私有上下文”之后新增一行“rclpy 默认信号处理让退出前发不出停车指令”；§7.3 `route_driver` 那段末尾加“行驶中被 Ctrl-C 中断时先发停车指令再退出（退出码 1，表示路线没跑完）。”
 
 Run: `colcon test && colcon test-result --verbose` → 0 failures；`git commit`
 

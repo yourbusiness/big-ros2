@@ -7,6 +7,7 @@
 """
 import argparse
 import math
+import signal
 import sys
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.signals import SignalHandlerOptions
 import yaml
 
 from big_ros2_core.errors import ConfigError
@@ -251,7 +253,12 @@ def main(argv=None) -> int:
         print(f'读取配置/路线失败: {exc}', file=sys.stderr)
         return 2
 
-    rclpy.init(args=[])
+    # rclpy 的默认信号处理会先关掉 context，finally 里的停车指令就发不出去：
+    # 关掉它，让 Ctrl-C 变成普通的 KeyboardInterrupt。
+    rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
+    # 从忽略 SIGINT 的父进程启动时（非交互 shell 的后台任务、nohup），Python 不会自己装
+    # 默认处理；走图工具必须能被 Ctrl-C 停住，所以显式恢复。
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     node = RouteDriver(route, site.profile)
     try:
         while rclpy.ok() and not node.done:

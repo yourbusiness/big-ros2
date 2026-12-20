@@ -1,11 +1,18 @@
-"""route_driver：路线解析、速度上限与 Twist/TwistStamped 构造。"""
+"""route_driver：路线解析、速度上限、Twist/TwistStamped 构造，以及被 Ctrl-C 中断时的停车。"""
 from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
 from types import SimpleNamespace
 
 import pytest
 import yaml
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import Twist, TwistStamped
+from nav_msgs.msg import Odometry
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
 
 from big_ros2_mapping import route_driver
 
@@ -99,3 +106,97 @@ def test_build_command_twist_stamped_fills_header_and_stamp():
 def test_main_requires_route_and_site(tmp_path):
     assert route_driver.main([]) == 2
     assert route_driver.main(['--site', str(tmp_path / 'site.yaml')]) == 2
+
+
+# 子进程里跑真实的 main()：信号处理是进程级的，不能在 pytest 自己的进程里测。
+# site 加载需要已安装的适配器，与本测试无关，这里换成一份最小的 profile。
+SIGINT_DRIVER_SCRIPT = """
+import signal
+import sys
+from types import SimpleNamespace
+from big_ros2_mapping import route_driver
+
+profile = SimpleNamespace(
+    use_sim_time=False,
+    frames=SimpleNamespace(base='site_base'),
+    topics=SimpleNamespace(odom='/site/odom', cmd_vel='/site/cmd_vel', cmd_vel_type='Twist'),
+    motion=SimpleNamespace(max_linear_speed_mps=0.5, max_angular_speed_rps=1.9))
+route_driver.load_site_and_profile = lambda ref: SimpleNamespace(profile=profile)
+if sys.argv[2] == 'ignored':
+    # 等价于从忽略 SIGINT 的父进程启动（非交互 shell 的后台任务就是这种）
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+sys.exit(route_driver.main(['--site', 'unused', '--route', sys.argv[1]]))
+"""
+
+
+@pytest.fixture(scope='module')
+def ros_context():
+    rclpy.init()
+    yield
+    rclpy.shutdown()
+
+
+def odometry():
+    message = Odometry()
+    message.header.frame_id = 'odom'
+    message.child_frame_id = 'site_base'
+    message.pose.pose.orientation.w = 1.0
+    return message
+
+
+@pytest.mark.parametrize('inherited_sigint', ['default', 'ignored'])
+def test_main_publishes_stop_and_exits_cleanly_on_sigint(
+        tmp_path, ros_context, inherited_sigint):
+    route_path = write_route(tmp_path)
+    driver = subprocess.Popen(
+        [sys.executable, '-c', SIGINT_DRIVER_SCRIPT, str(route_path), inherited_sigint],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        start_new_session=True)
+    helper = rclpy.create_node('test_route_driver_helper')
+    odom_pub = helper.create_publisher(Odometry, '/site/odom', 10)
+    commands = []
+    helper.create_subscription(
+        Twist, '/site/cmd_vel',
+        lambda message: commands.append((message.linear.x, message.angular.z)), 10)
+    executor = SingleThreadedExecutor()
+    executor.add_node(helper)
+
+    def record_for(seconds):
+        """一边继续发里程计，一边录驱动下发的速度指令。"""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            odom_pub.publish(odometry())
+            executor.spin_once(timeout_sec=0.02)
+
+    try:
+        # 持续发里程计直到驱动开始下发速度（启动等待上限是路线里的 odom_timeout=15 s）
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline and not any(commands):
+            odom_pub.publish(odometry())
+            executor.spin_once(timeout_sec=0.02)
+        assert any(commands), '驱动没有下发过速度指令'
+        record_for(0.3)
+        moving = [index for index, command in enumerate(commands) if command != (0.0, 0.0)]
+        assert moving
+        driver.send_signal(signal.SIGINT)     # 等价于终端里的 Ctrl-C
+        record_for(2.0)
+        try:
+            stdout, stderr = driver.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            driver.kill()
+            driver.communicate()
+            stdout, stderr = '', '收到 SIGINT 之后驱动还没有退出'
+    finally:
+        if driver.poll() is None:
+            driver.kill()
+            driver.communicate()
+        executor.remove_node(helper)
+        executor.shutdown()
+        helper.destroy_node()
+
+    assert commands[moving[-1] + 1:], '中断后没有收到任何停车指令'
+    assert all(command == (0.0, 0.0) for command in commands[moving[-1] + 1:])
+    assert driver.returncode == 1, stdout + stderr
+    assert '用户中断，停车' in stderr         # rclpy 日志走 stderr
+    assert 'RCLError' not in stderr and 'Traceback' not in stderr, stderr
+    assert stdout == ''

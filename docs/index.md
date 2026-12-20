@@ -801,7 +801,7 @@ segments:
   - {type: drive_y, target: 6.45, heading: 1.5708}
 ```
 
-`route_driver` 不要求 task/正式地图（新建 site 没有 task 也要能自动走图；配了 `task_config` 时第二级照常校验）；它从 profile 读取 odom/cmd_vel 话题与 `cmd_vel_type`（`Twist`/`TwistStamped`）、frame，从路线文件读取速度与分段；速度超限或 `segments` 为空直接报错；不提供默认 route。
+`route_driver` 不要求 task/正式地图（新建 site 没有 task 也要能自动走图；配了 `task_config` 时第二级照常校验）；它从 profile 读取 odom/cmd_vel 话题与 `cmd_vel_type`（`Twist`/`TwistStamped`）、frame，从路线文件读取速度与分段；速度超限或 `segments` 为空直接报错；不提供默认 route。行驶中被 Ctrl-C 中断时先发停车指令再退出（退出码 1，表示路线没跑完）。
 
 ### 7.4 脚本（`big_ros2_bringup/scripts/`）
 
@@ -1267,6 +1267,7 @@ colcon test --packages-select big_ros2_core && colcon test-result --verbose
 | 省略 `site.teleop` 越过运动上限 | 默认 `0.25/0.8` 的线速度/角速度要按 `profile.motion.max_linear_speed_mps`/`max_angular_speed_rps` 截断，慢速 profile 不能让默认遥控速度超过上限 |
 | `ros2 daemon` / RMW 不一致 | `node list` 异常先 `ros2 daemon stop` |
 | rclpy 私有上下文 | 用 `SingleThreadedExecutor(context=ctx)`；不调用无参 `spin_once` |
+| rclpy 默认信号处理让退出前发不出停车指令 | Jazzy 实测：默认处理收到 SIGINT 先关 context，`finally` 里 `publish` 抛 `RCLError`，`spin_once` 抛的是 `ExternalShutdownException`（`except KeyboardInterrupt` 进不去）。要在退出前发停车指令或落盘的节点（`route_driver`、preflight、`big_patrol_client`、`scan_health`）一律 `rclpy.init(..., signal_handler_options=SignalHandlerOptions.NO)`。关掉之后 SIGINT 交给 Python 的默认处理，而从忽略 SIGINT 的父进程启动时（非交互 shell 的后台任务、`nohup`）Python 不会自己装默认处理，所以 `route_driver` 显式 `signal.signal(SIGINT, signal.default_int_handler)`；`big_patrol_client`、`teleop_arrow` 本来就自己注册 SIGINT。测试里要给节点发信号的用子进程（信号处理是进程级的），“继承忽略 SIGINT”的场景在子进程里自己先 `SIG_IGN` 再调用入口 |
 | 测试需要先 source | 脚本测试先 `source install/setup.zsh`；`destroy_node` 不释放 ActionServer，测试显式取消/等待 |
 | 临时文件残留 | launch 参数临时 YAML 用 `OnShutdown` 删除（与现有 sim.launch 展开世界临时文件一致） |
 
