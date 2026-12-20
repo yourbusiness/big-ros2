@@ -31,8 +31,10 @@ def clean_env(**extra):
 
 
 def run_bash(command, env=None):
+    """固定用系统自带的 /bin/bash（macOS 上是 3.2）：下面几条断言针对的就是它的解析行为，
+    用 PATH 上的 bash 的话，装了 bash 5 的机器上会怎么改都绿。"""
     # errors='replace'：脚本的输出不保证是合法 UTF-8（例如 bash 把被截断的多字节字符打进变量名）
-    return subprocess.run(['bash', '-c', command], env=env or clean_env(),
+    return subprocess.run(['/bin/bash', '-c', command], env=env or clean_env(),
                           capture_output=True, encoding='utf-8', errors='replace',
                           timeout=60)
 
@@ -220,7 +222,7 @@ def test_selftests_follow_the_fixed_steps(folder):
 
 def test_unknown_argument_is_rejected_before_touching_ros():
     proc = subprocess.run(
-        ['bash', str(PATROL / '05_cleanup.sh'), '--bogus'], env=clean_env(),
+        ['/bin/bash', str(PATROL / '05_cleanup.sh'), '--bogus'], env=clean_env(),
         capture_output=True, encoding='utf-8', errors='replace', timeout=60)
     assert proc.returncode == 2
     assert '不认识的参数' in proc.stderr

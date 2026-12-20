@@ -149,8 +149,9 @@ class Sandbox:
         }
 
     def run(self, script, *args, env=None):
+        # 固定用系统自带的 /bin/bash（macOS 上是 3.2）：脚本必须兼容它，测试也只在它上面跑才有意义
         return subprocess.run(
-            ['bash', str(script), *args], env=env or self.env,
+            ['/bin/bash', str(script), *args], env=env or self.env,
             capture_output=True, encoding='utf-8', errors='replace', timeout=60)
 
     def with_real_pgrep(self):
