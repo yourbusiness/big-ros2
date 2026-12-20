@@ -6,6 +6,9 @@ from .errors import ConfigError
 
 
 ENTRY_POINT_GROUP = 'big_ros2.robot_adapters'
+# 适配 launch 必须接受的标准参数（施工图 4.3）。bringup 只传 spec 声明了的，所以名字必须是封闭集合：
+# 写错的名字会被静默跳过，只能在加载期拦住。
+STANDARD_ARGS = ('use_sim_time', 'x_pose', 'y_pose', 'z_pose', 'yaw')
 
 
 class AdapterError(ConfigError):
@@ -28,8 +31,7 @@ class RobotAdapterSpec:
     launch_file: str
     supports_world: bool = False
     supports_headless: bool = False
-    standard_args: tuple[str, ...] = (
-        'use_sim_time', 'x_pose', 'y_pose', 'z_pose', 'yaw')
+    standard_args: tuple[str, ...] = STANDARD_ARGS
 
 
 def _entry_points():
@@ -55,6 +57,10 @@ def _validated_spec(entry_point):
     if (not isinstance(spec.standard_args, tuple)
             or any(not isinstance(item, str) or not item for item in spec.standard_args)):
         raise ValueError('standard_args 必须是非空字符串 tuple')
+    unknown = [item for item in spec.standard_args if item not in STANDARD_ARGS]
+    if unknown:
+        raise ValueError(
+            f'standard_args 含未知的标准参数 {unknown}；只能是 {STANDARD_ARGS} 的子集')
     return spec
 
 

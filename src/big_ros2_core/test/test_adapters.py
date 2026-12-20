@@ -77,3 +77,26 @@ def test_adapter_defaults_and_frozen_spec():
     assert value.standard_args == ('use_sim_time', 'x_pose', 'y_pose', 'z_pose', 'yaw')
     with pytest.raises((AttributeError, TypeError)):
         value.id = 'changed'
+
+
+def spec_with_standard_args(names):
+    return RobotAdapterSpec(
+        id='generic', mode='sim', launch_package='generic_package',
+        launch_file='bringup.launch.py', standard_args=names)
+
+
+def test_unknown_standard_argument_names_are_rejected(monkeypatch):
+    """bringup 只传 spec 里声明了的标准参数：写错的名字会被静默跳过，所以必须在加载期拦住。"""
+    for names in (('x_pose', 'use_sim_tim'), ('x_pose', 'world'), ('x_pose', '')):
+        monkeypatch.setattr('big_ros2_core.adapters._entry_points', lambda: [
+            EntryPoint('generic', lambda: spec_with_standard_args(names))])
+        with pytest.raises(AdapterLoadError, match='standard_args') as caught:
+            resolve_adapter('generic')
+        assert 'generic' in str(caught.value), names
+
+
+def test_standard_arguments_may_be_declared_as_a_subset(monkeypatch):
+    subset = spec_with_standard_args(('x_pose', 'yaw'))
+    monkeypatch.setattr('big_ros2_core.adapters._entry_points', lambda: [
+        EntryPoint('generic', lambda: subset)])
+    assert resolve_adapter('generic') == subset

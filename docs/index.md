@@ -299,7 +299,7 @@ entry_points={'big_ros2.robot_adapters': [
 
 - `describe()` 返回合法的 `RobotAdapterSpec`，且**不得**在调用时初始化 rclpy 节点或连接 ROS 网络（配置加载与 `--show-args` 也会调用它）；`spec.mode` 必须与 profile/site 的 `mode` 一致（由 4.5 的加载校验检查）；
 - 资产安装到 `<share>/<adapter_pkg>/`；`ros2 launch <launch_package> <launch_file> --show-args` 成功；
-- launch 接受 `standard_args`：`x_pose`、`y_pose`、`yaw` 的默认值都是 `'0.0'`；`z_pose` 的默认值固定为 `'0.0'`（dock 不含 z，不要求从配置推导）；`use_sim_time` 的默认值由 `spec.mode` 决定——`sim` 为 `true`、`real` 为 `false`，这样仿真适配器被单独启动排障时（没有人从外面传这个参数）节点仍然用 `/clock`。这几个默认值由适配包自己的契约测试断言；bringup 的 `adapter_arguments()` 按 `spec.standard_args` 决定传哪些标准参数（声明了才传；`z_pose` 不传，一律用适配器自己的默认值）；`supports_world=True` 时额外接受 `world`；`supports_headless=True` 时接受 `headless`（bringup 仅在为 True 时传递，否则忽略不报错）；
+- launch 接受 `standard_args`：`x_pose`、`y_pose`、`yaw` 的默认值都是 `'0.0'`；`z_pose` 的默认值固定为 `'0.0'`（dock 不含 z，不要求从配置推导）；`use_sim_time` 的默认值由 `spec.mode` 决定——`sim` 为 `true`、`real` 为 `false`，这样仿真适配器被单独启动排障时（没有人从外面传这个参数）节点仍然用 `/clock`。这几个默认值由适配包自己的契约测试断言；bringup 的 `adapter_arguments()` 按 `spec.standard_args` 决定传哪些标准参数（声明了才传；`z_pose` 不传，一律用适配器自己的默认值）；`standard_args` 只能是这五个名字的子集，写错的名字在加载期报 `AdapterLoadError`——否则会被 bringup 静默跳过，适配器收不到那个参数；`supports_world=True` 时额外接受 `world`；`supports_headless=True` 时接受 `headless`（bringup 仅在为 True 时传递，否则忽略不报错）；
 - 其它参数有默认值，可由 `site.adapter_args` 传入 `key:=value`（值一律字符串）；合并顺序为 `adapter_args` 先放入、随后写入由 site/profile 推导的标准参数（`use_sim_time`、出生位姿、`world`），标准参数优先，避免被 `adapter_args` 覆盖；launch 必须能接受重复传入同名参数（以最后一次为准）；
 - 只产出 profile 声明的接口（话题、TF、Action 服务端）；
 - 适配器自己的后台进程必须随 launch 的 SIGINT 退出（或能被 `_common.sh` 以 `ros2 launch` 父进程为单位停掉）。
