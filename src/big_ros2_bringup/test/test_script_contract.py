@@ -8,6 +8,8 @@ import re
 import shlex
 import subprocess
 
+import pytest
+
 PKG = Path(__file__).resolve().parents[1]
 SCRIPTS = PKG / 'scripts'
 COMMON = SCRIPTS / '_common.sh'
@@ -159,3 +161,66 @@ def test_driver_and_client_patterns_match_their_own_processes():
     client = shell_variable('BIG_PATROL_CLIENT_PATTERN')
     assert re.search(
         client, f'{WS}/install/big_ros2_patrol/lib/big_ros2_patrol/big_patrol_client --site /s')
+
+
+def test_every_script_passes_the_bash_syntax_check():
+    for script in ALL_SCRIPTS:
+        proc = subprocess.run(['/bin/bash', '-n', str(script)],
+                              capture_output=True, text=True, timeout=60)
+        assert proc.returncode == 0, f'{script.name}: {proc.stderr}'
+
+
+def test_long_running_scripts_exec_their_command_so_ctrl_c_reaches_it():
+    for script, command in (
+            (MAPPING / '01_start.sh', 'exec ros2 launch big_ros2_bringup mapping.launch.py'),
+            (PATROL / '01_start.sh', 'exec ros2 launch big_ros2_bringup patrol.launch.py'),
+            (MAPPING / '02_pre_drive_check.sh', 'exec ros2 run big_ros2_ros preflight'),
+            (MAPPING / '04_drive.sh', 'exec ros2 run big_ros2_tools teleop_arrow'),
+            (PATROL / '02_run_patrol.sh', 'exec ros2 run big_ros2_patrol big_patrol_client'),
+            (PATROL / '03_monitor.sh', 'exec ros2 run big_ros2_patrol big_patrol_monitor')):
+        assert command in read(script), (script.name, command)
+
+
+def test_start_scripts_pass_explicit_switches_and_check_for_leftovers():
+    for directory, launch in ((MAPPING, 'mapping'), (PATROL, 'patrol')):
+        source = read(directory / '01_start.sh')
+        for needle in ('big_common_require_no_leftovers',
+                       f'exec ros2 launch big_ros2_bringup {launch}.launch.py',
+                       '"headless:=$HEADLESS" "use_rviz:=$USE_RVIZ"'):
+            assert needle in source, (launch, needle)
+
+
+def test_run_patrol_checks_health_first_and_refuses_a_second_client():
+    source = read(PATROL / '02_run_patrol.sh')
+    for needle in ('big_common_require_sim', '"$BIG_PATROL_CLIENT_PATTERN"',
+                   '--check-set patrol --timeout 30', '--skip-precheck',
+                   'output_dir:=', '--ros-args'):
+        assert needle in source, needle
+
+
+def test_monitor_scripts_are_read_only():
+    for script in (MAPPING / '06_monitor.sh', PATROL / '03_monitor.sh'):
+        assert 'big_common_require_sim' not in read(script), script
+
+
+@pytest.mark.parametrize('folder', ('mapping', 'patrol'))
+def test_selftests_follow_the_fixed_steps(folder):
+    source = read(SCRIPTS / folder / '00_selftest.sh')
+    for needle in (
+            'big_common_require_no_leftovers', 'colcon build --symlink-install',
+            'colcon test && colcon test-result --verbose',
+            'big_common_source_safe "$BIG_ROS2_WS_ROOT/install/setup.bash"',
+            'install-only：未找到源码树，跳过构建与测试',
+            f'ros2 launch big_ros2_bringup {folder}.launch.py --show-args',
+            'ros2 launch "$adapter_pkg" "$adapter_file" --show-args',
+            'python3 -m pytest "$site_dir/tests" -q -p no:cacheprovider',
+            '该 site 没有自带测试', '自测通过'):
+        assert needle in source, (folder, needle)
+
+
+def test_unknown_argument_is_rejected_before_touching_ros():
+    proc = subprocess.run(
+        ['bash', str(PATROL / '05_cleanup.sh'), '--bogus'], env=clean_env(),
+        capture_output=True, encoding='utf-8', errors='replace', timeout=60)
+    assert proc.returncode == 2
+    assert '不认识的参数' in proc.stderr
