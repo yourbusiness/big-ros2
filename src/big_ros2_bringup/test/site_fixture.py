@@ -13,6 +13,18 @@ def adapter_spec():
         supports_world=True, supports_headless=True)
 
 
+# 最小合法的 RViz 配置：site 契约测试会检查它能解析、固定坐标系与显示类型
+RVIZ_VIEW = {
+    'Visualization Manager': {
+        'Global Options': {'Fixed Frame': 'map'},
+        'Displays': [{
+            'Name': 'Map', 'Class': 'rviz_default_plugins/Map',
+            'Topic': {'Value': '/map'},
+        }],
+    },
+}
+
+
 def write_yaml(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding='utf-8')
@@ -103,9 +115,7 @@ def write_generic_site(root, *, with_task=True, with_map=True, with_rviz=True):
         site['measurements'] = 'measurements.yaml'
     if with_rviz:
         for name in ('mapping', 'patrol'):
-            rviz = site_dir / 'rviz' / f'{name}.rviz'
-            rviz.parent.mkdir(parents=True, exist_ok=True)
-            rviz.write_text('Panels: []\n', encoding='utf-8')
+            write_yaml(site_dir / 'rviz' / f'{name}.rviz', RVIZ_VIEW)
         site['rviz'] = {
             'mapping': 'rviz/mapping.rviz', 'patrol': 'rviz/patrol.rviz',
         }
