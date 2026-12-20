@@ -101,6 +101,17 @@ def test_standard_adapter_arguments_override_conflicts(tmp_path, monkeypatch):
     assert ('x_pose', '-99') in values and ('world', '/wrong') in values
 
 
+def test_only_standard_arguments_declared_by_the_adapter_are_passed(
+        tmp_path, monkeypatch):
+    """adapter 在 spec 里声明接受哪些标准参数，bringup 就只传哪些；z_pose 永远用适配器的默认值。"""
+    mapping, _, _ = prepare(tmp_path, monkeypatch)
+    site = load_site_and_profile()
+    spec = replace(site_fixture.adapter_spec(),
+                   standard_args=('x_pose', 'z_pose', 'yaw'))
+    keys = [key for key, _ in mapping.adapter_arguments(site, spec)]
+    assert keys == ['x_pose', 'yaw', 'world', 'headless']
+
+
 def test_rviz_is_gated_by_preflight_exit_code(tmp_path, monkeypatch):
     mapping, _, _ = prepare(tmp_path, monkeypatch)
     site = load_site_and_profile()

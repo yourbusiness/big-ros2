@@ -24,13 +24,16 @@ from big_ros2_core.site_config import load_site_and_profile
 
 def adapter_arguments(site, spec):
     """Ordered arguments: standard site/profile values have the final say."""
+    standard = {
+        'use_sim_time': LaunchConfiguration('use_sim_time'),
+        'x_pose': launch_value(site.dock.x),
+        'y_pose': launch_value(site.dock.y),
+        'yaw': launch_value(site.dock.yaw),
+    }
     args = list(site.adapter_args.items())
-    args.extend([
-        ('use_sim_time', LaunchConfiguration('use_sim_time')),
-        ('x_pose', launch_value(site.dock.x)),
-        ('y_pose', launch_value(site.dock.y)),
-        ('yaw', launch_value(site.dock.yaw)),
-    ])
+    # z_pose 不在这里传：dock 没有 z，一律用适配器自己声明的默认值。
+    args.extend((name, standard[name])
+                for name in spec.standard_args if name in standard)
     if spec.supports_world:
         args.append(('world', str(site.world)))
     if spec.supports_headless:
