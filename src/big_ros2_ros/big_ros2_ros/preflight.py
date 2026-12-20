@@ -30,7 +30,6 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from big_ros2_core.errors import ConfigError
 from big_ros2_core.site_config import load_site_and_profile
 from .preflight_rules import (
-    CheckResult,
     action_result,
     battery_result,
     camera_result,

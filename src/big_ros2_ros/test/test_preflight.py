@@ -6,7 +6,8 @@ from lifecycle_msgs.msg import State
 from lifecycle_msgs.srv import GetState
 
 from big_ros2_ros import preflight
-from big_ros2_ros.preflight import CheckResult, Preflight
+from big_ros2_ros.preflight import Preflight
+from big_ros2_ros.preflight_rules import CheckResult
 
 
 class FakeClock:

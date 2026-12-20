@@ -120,3 +120,28 @@ def test_cmd_vel_command_has_a_single_implementation():
                    'src/big_ros2_tools/big_ros2_tools/teleop_arrow.py'):
         source = (WORKSPACE / caller).read_text(encoding='utf-8')
         assert 'from big_ros2_ros.cmd_vel import build_command' in source, caller
+
+
+def test_production_modules_have_no_unused_imports():
+    problems = []
+    for name in PACKAGES:
+        package_dir = WORKSPACE / 'src' / name
+        for path in sorted(package_dir.rglob('*.py')):
+            if ('test' in path.relative_to(package_dir).parts
+                    or path.name in ('setup.py', '__init__.py')):
+                continue
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            imported = {}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        imported[(alias.asname or alias.name).split('.')[0]] = node.lineno
+                elif isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        imported[alias.asname or alias.name] = node.lineno
+            used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+            for symbol, line in imported.items():
+                if symbol not in used:
+                    problems.append(
+                        f'{path.relative_to(WORKSPACE)}:{line} 未使用的导入 {symbol}')
+    assert not problems, '\n'.join(problems)

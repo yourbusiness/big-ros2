@@ -6,7 +6,6 @@ import re
 
 from ._validation import (
     read_yaml,
-    require_bool,
     require_keys,
     require_mapping,
     require_number,
