@@ -86,7 +86,7 @@ git commit -m "docs: 框架结构复核后的修复计划"
 - Create: `src/big_ros2_bringup/test/test_script_contract.py`
 - Modify: `src/big_ros2_bringup/scripts/_common.sh:123,182`
 
-- [ ] **Step 1: 写失败测试**（新文件，全文）
+- [x] **Step 1: 写失败测试**（新文件，全文）
 
 ```python
 """脚本的静态契约：bash 3.2 兼容、语法、exec、参数接线、残留进程模式。
@@ -155,12 +155,12 @@ def test_error_messages_survive_utf8_locale_under_nounset():
         assert '不应到达这里' not in proc.stdout, call
 ```
 
-- [ ] **Step 2: 确认是红的**
+- [x] **Step 2: 确认是红的**
 
 Run: `python3 -m pytest src/big_ros2_bringup/test/test_script_contract.py -q -p no:cacheprovider`
 Expected: 2 failed —— 一条列出 `_common.sh:123`、`:182`；一条报 `unbound variable`
 
-- [ ] **Step 3: 最小修复**
+- [x] **Step 3: 最小修复**
 
 ```bash
 # _common.sh:123
@@ -169,8 +169,8 @@ Expected: 2 failed —— 一条列出 `_common.sh:123`、`:182`；一条报 `un
     big_fail "仿真/运行环境没在跑（需要匹配 ${pattern}）"
 ```
 
-- [ ] **Step 4: 确认是绿的**，`/bin/bash -n src/big_ros2_bringup/scripts/_common.sh` 通过
-- [ ] **Step 5: Commit** `fix(bringup): 报错提示里的变量加花括号，bash 3.2 的 UTF-8 区域下不再崩`
+- [x] **Step 4: 确认是绿的**，`/bin/bash -n src/big_ros2_bringup/scripts/_common.sh` 通过
+- [x] **Step 5: Commit** `fix(bringup): 报错提示里的变量加花括号，bash 3.2 的 UTF-8 区域下不再崩`
 
 ---
 
@@ -182,7 +182,7 @@ Expected: 2 failed —— 一条列出 `_common.sh:123`、`:182`；一条报 `un
 - Modify: `src/big_ros2_bringup/scripts/mapping/03_record_bag.sh:80`
 - Test: `src/big_ros2_bringup/test/test_script_contract.py`（追加）
 
-- [ ] **Step 1: 写失败测试**（追加到 `test_script_contract.py`）
+- [x] **Step 1: 写失败测试**（追加到 `test_script_contract.py`）
 
 ```python
 BAG_SCRIPTS = (MAPPING / '03_record_bag.sh', PATROL / '04_record_bag.sh')
@@ -198,15 +198,15 @@ def test_record_bag_scripts_use_the_topics_option():
         assert 'ros2 bag info' in source and 'trap on_exit EXIT' in source
 ```
 
-- [ ] **Step 2: 确认是红的**（`03_record_bag.sh` 那一项）
-- [ ] **Step 3: 最小修复**
+- [x] **Step 2: 确认是红的**（`03_record_bag.sh` 那一项）
+- [x] **Step 3: 最小修复**
 
 ```bash
 ros2 bag record -o "$BAG" --topics $REQUIRED_TOPICS $OPTIONAL_TOPICS
 ```
 
-- [ ] **Step 4: 确认是绿的**
-- [ ] **Step 5: Commit** `fix(bringup): 建图录包改用 --topics，不再用已废弃的位置参数`
+- [x] **Step 4: 确认是绿的**
+- [x] **Step 5: Commit** `fix(bringup): 建图录包改用 --topics，不再用已废弃的位置参数`
 
 ---
 
@@ -223,7 +223,7 @@ ros2 bag record -o "$BAG" --topics $REQUIRED_TOPICS $OPTIONAL_TOPICS
 - Modify: `src/big_ros2_bringup/scripts/patrol/02_run_patrol.sh:34`
 - Test: `src/big_ros2_bringup/test/test_script_contract.py`（追加）
 
-- [ ] **Step 1: 写失败测试**（追加）
+- [x] **Step 1: 写失败测试**（追加）
 
 ```python
 def shell_variable(name):
@@ -306,8 +306,8 @@ def test_driver_and_client_patterns_match_their_own_processes():
         client, f'{WS}/install/big_ros2_patrol/lib/big_ros2_patrol/big_patrol_client --site /s')
 ```
 
-- [ ] **Step 2: 确认是红的**：`map_saver_cli` 不匹配；`teleop_arrow`、`map_check.py`、`preflight.py`、`rg big_patrol_client` 被误伤；`BIG_PATROL_CLIENT_PATTERN` 未定义
-- [ ] **Step 3: 修复**
+- [x] **Step 2: 确认是红的**：`map_saver_cli` 不匹配；`teleop_arrow`、`map_check.py`、`preflight.py`、`rg big_patrol_client` 被误伤；`BIG_PATROL_CLIENT_PATTERN` 未定义
+- [x] **Step 3: 修复**
 
 ```bash
 # _common.sh（替换原两行）
@@ -321,8 +321,8 @@ BIG_PATROL_CLIENT_PATTERN='lib/big_ros2_patrol/big_patrol_client'
 big_common_matching_processes "$BIG_PATROL_CLIENT_PATTERN"
 ```
 
-- [ ] **Step 4: 确认是绿的**
-- [ ] **Step 5: Commit** `fix(bringup): 残留进程模式按安装路径匹配，不再误伤编辑器与测试`
+- [x] **Step 4: 确认是绿的**
+- [x] **Step 5: Commit** `fix(bringup): 残留进程模式按安装路径匹配，不再误伤编辑器与测试`
 
 ---
 
@@ -333,7 +333,7 @@ big_common_matching_processes "$BIG_PATROL_CLIENT_PATTERN"
 **Files:**
 - Test: `src/big_ros2_bringup/test/test_script_contract.py`（追加）
 
-- [ ] **Step 1: 追加测试**
+- [x] **Step 1: 追加测试**
 
 ```python
 def test_every_script_passes_the_bash_syntax_check():
@@ -401,8 +401,8 @@ def test_unknown_argument_is_rejected_before_touching_ros():
 
 （文件顶部补 `import pytest`。）
 
-- [ ] **Step 2: 全绿**（若有红的，按调试协议单独定位，不放宽断言）
-- [ ] **Step 3: Commit** `test(bringup): 补回迁移时丢掉的脚本静态契约断言`
+- [x] **Step 2: 全绿**（若有红的，按调试协议单独定位，不放宽断言）
+- [x] **Step 3: Commit** `test(bringup): 补回迁移时丢掉的脚本静态契约断言`
 
 ---
 
@@ -415,7 +415,7 @@ def test_unknown_argument_is_rejected_before_touching_ros():
 - Modify: `src/big_ros2_tools/big_ros2_tools/teleop_arrow.py:13,31-42`
 - Modify: `src/big_ros2_tools/package.xml`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 """Twist / TwistStamped 速度指令构造（mapping 与 tools 共用）。"""
@@ -448,8 +448,8 @@ def test_both_callers_share_the_one_implementation():
     assert teleop_arrow.build_command is build_command
 ```
 
-- [ ] **Step 2: 确认是红的**（`ModuleNotFoundError: big_ros2_ros.cmd_vel`）
-- [ ] **Step 3: 实现**
+- [x] **Step 2: 确认是红的**（`ModuleNotFoundError: big_ros2_ros.cmd_vel`）
+- [x] **Step 3: 实现**
 
 ```python
 """Twist / TwistStamped 速度指令构造；话题与类型由 profile 决定。"""
@@ -485,8 +485,8 @@ from big_ros2_ros.cmd_vel import build_command
   <depend>big_ros2_ros</depend>
 ```
 
-- [ ] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_ros big_ros2_mapping big_ros2_tools` 全过
-- [ ] **Step 5: Commit** `refactor(ros): cmd_vel 构造提到 big_ros2_ros，mapping 与 tools 共用一份`
+- [x] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_ros big_ros2_mapping big_ros2_tools` 全过
+- [x] **Step 5: Commit** `refactor(ros): cmd_vel 构造提到 big_ros2_ros，mapping 与 tools 共用一份`
 
 ---
 
@@ -498,7 +498,7 @@ from big_ros2_ros.cmd_vel import build_command
 - Modify: `src/big_ros2_bringup/scripts/mapping/06_monitor.sh:37-62`
 - Test: `src/big_ros2_bringup/test/test_script_contract.py`（追加）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `src/big_ros2_ros/test/test_odom_snapshot.py`：
 
@@ -580,8 +580,8 @@ def test_mapping_monitor_pose_delegates_to_the_shared_odom_snapshot_module():
     assert 'rclpy' not in source and 'import yaml' not in source
 ```
 
-- [ ] **Step 2: 确认是红的**
-- [ ] **Step 3: 实现** `src/big_ros2_ros/big_ros2_ros/odom_snapshot.py`：
+- [x] **Step 2: 确认是红的**
+- [x] **Step 3: 实现** `src/big_ros2_ros/big_ros2_ros/odom_snapshot.py`：
 
 ```python
 """打印一帧里程计的位姿与速度；只读，收不到也不算失败。
@@ -670,8 +670,8 @@ print_pose() {
 
 用法行同步为“只打印一次位姿和速度”。
 
-- [ ] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_ros big_ros2_bringup`
-- [ ] **Step 5: Commit** `refactor(ros,bringup): 建图监控的位姿打印收进 odom_snapshot 模块，恢复速度输出`
+- [x] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_ros big_ros2_bringup`
+- [x] **Step 5: Commit** `refactor(ros,bringup): 建图监控的位姿打印收进 odom_snapshot 模块，恢复速度输出`
 
 ---
 
@@ -682,7 +682,7 @@ print_pose() {
 - Modify: `src/big_ros2_bringup/launch/patrol.launch.py:25-38`
 - Test: `src/big_ros2_bringup/test/test_mapping_launch.py`、`test_patrol_launch.py`（各追加）
 
-- [ ] **Step 1: 写失败测试**（两个文件各加一条，函数体相同，只是 `mapping` / `patrol` 不同）
+- [x] **Step 1: 写失败测试**（两个文件各加一条，函数体相同，只是 `mapping` / `patrol` 不同）
 
 ```python
 def test_only_standard_arguments_declared_by_the_adapter_are_passed(
@@ -695,8 +695,8 @@ def test_only_standard_arguments_declared_by_the_adapter_are_passed(
     assert keys == ['x_pose', 'yaw', 'world', 'headless']
 ```
 
-- [ ] **Step 2: 确认是红的**（实际多出 `use_sim_time`、`y_pose`）
-- [ ] **Step 3: 修复**（两个 launch 文件相同）
+- [x] **Step 2: 确认是红的**（实际多出 `use_sim_time`、`y_pose`）
+- [x] **Step 3: 修复**（两个 launch 文件相同）
 
 ```python
 def adapter_arguments(site, spec):
@@ -717,8 +717,8 @@ def adapter_arguments(site, spec):
     return args
 ```
 
-- [ ] **Step 4: 确认是绿的**
-- [ ] **Step 5: Commit** `fix(bringup): 适配 launch 的标准参数按 spec.standard_args 传`
+- [x] **Step 4: 确认是绿的**
+- [x] **Step 5: Commit** `fix(bringup): 适配 launch 的标准参数按 spec.standard_args 传`
 
 ---
 
@@ -728,7 +728,7 @@ def adapter_arguments(site, spec):
 - Create: `src/big_ros2_bringup/test/test_source_contract.py`
 - Modify: `src/big_ros2_mapping/package.xml`、`big_ros2_patrol/package.xml`、`big_ros2_navigation/package.xml`、`big_ros2_tools/package.xml`、`big_ros2_payload/package.xml`、`big_ros2_bringup/package.xml`、`big_ros2_ros/package.xml`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 """源码级契约：package.xml 与代码的真实依赖一致；生产模块没有未使用的导入。"""
@@ -833,7 +833,7 @@ def test_manifests_match_real_dependencies():
 
 （Task 13 会往这个文件追加“未使用导入”的检查。）
 
-- [ ] **Step 2: 确认是红的**，预期报出：
+- [x] **Step 2: 确认是红的**，预期报出：
 
 ```
 big_ros2_mapping: 生产代码用了 python3-yaml，package.xml 没有声明为 <depend>
@@ -848,20 +848,20 @@ big_ros2_bringup: python3-pytest 生产代码也在用，不能只声明为 <tes
 big_ros2_bringup: 测试用了 big_ros2_mapping / python3-yaml，package.xml 没有声明
 ```
 
-- [ ] **Step 3: 订正 package.xml**
+- [x] **Step 3: 订正 package.xml**
 
 | 包 | 改动 |
 |---|---|
-| `big_ros2_mapping` | 加 `<depend>python3-yaml</depend>`；加 `<test_depend>builtin_interfaces</test_depend>` |
+| `big_ros2_mapping` | 加 `<depend>python3-yaml</depend>`；加 `<test_depend>builtin_interfaces</test_depend>`（测试也用 yaml，已被生产依赖覆盖） |
 | `big_ros2_patrol` | `geometry_msgs`、`nav2_msgs`、`nav_msgs`、`sensor_msgs`、`tf2_ros` 从 `<depend>` 挪到 `<test_depend>`；删 `action_msgs`；加 `<test_depend>python3-yaml</test_depend>` |
-| `big_ros2_navigation` | 删 `launch_ros`；加 `<test_depend>python3-yaml</test_depend>` |
+| `big_ros2_navigation` | 删 `launch_ros`（`python3-yaml` 已是生产依赖，测试用它不需要另加 test_depend） |
 | `big_ros2_tools` | 加 `<test_depend>python3-yaml</test_depend>`、`<test_depend>builtin_interfaces</test_depend>` |
 | `big_ros2_payload` | 加 `<test_depend>python3-yaml</test_depend>` |
 | `big_ros2_ros` | 加 `<test_depend>builtin_interfaces</test_depend>` |
 | `big_ros2_bringup` | 加 `<depend>nav2_map_server</depend>`、`<depend>python3-pytest</depend>`（原 `<test_depend>python3-pytest</test_depend>` 删除）；加 `<test_depend>big_ros2_mapping</test_depend>`、`<test_depend>python3-yaml</test_depend>` |
 
-- [ ] **Step 4: 确认是绿的**；`colcon build --symlink-install` 9/9
-- [ ] **Step 5: Commit** `fix: package.xml 与真实依赖对齐，并加契约测试守住`
+- [x] **Step 4: 确认是绿的**；`colcon build --symlink-install` 9/9
+- [x] **Step 5: Commit** `fix: package.xml 与真实依赖对齐，并加契约测试守住`
 
 ---
 
@@ -874,7 +874,7 @@ big_ros2_bringup: 测试用了 big_ros2_mapping / python3-yaml，package.xml 没
 - Modify: `src/big_ros2_patrol/big_ros2_patrol/engine.py:246`
 - Test: `src/big_ros2_payload/test/test_battery.py`、`src/big_ros2_patrol/test/test_engine.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `test_battery.py` 追加：
 
@@ -907,16 +907,16 @@ def test_recharge_simulated_flag_follows_the_battery_provider(tmp_path):
     assert battery_low['simulated'] is False
 ```
 
-- [ ] **Step 2: 确认是红的**
-- [ ] **Step 3: 实现**
+- [x] **Step 2: 确认是红的**
+- [x] **Step 3: 实现**
 
 `battery.py`：协议加 `simulated: bool`；三个实现各加类属性（`ScriptedBattery.simulated = True`，其余 `False`）。
 
 `engine.py:246`：`simulated = self.profile.runtime.providers.battery == 'scripted'` → `simulated = bool(self.battery.simulated)`。
 
-- [ ] **Step 4: 确认是绿的**（顺带检查 `test_engine.py` 的 `make_profile(battery=…)` 参数是否还有调用方；没有就一并去掉）
-- [ ] **Step 4b: 在带真实 ROS 的集成测试上确认** `colcon test --packages-select big_ros2_patrol`
-- [ ] **Step 5: Commit** `refactor(payload,patrol): 电池 provider 暴露 simulated，引擎不再硬编码 scripted`
+- [x] **Step 4: 确认是绿的**（顺带检查 `test_engine.py` 的 `make_profile(battery=…)` 参数是否还有调用方；没有就一并去掉）
+- [x] **Step 4b: 在带真实 ROS 的集成测试上确认** `colcon test --packages-select big_ros2_patrol`
+- [x] **Step 5: Commit** `refactor(payload,patrol): 电池 provider 暴露 simulated，引擎不再硬编码 scripted`
 
 ---
 
@@ -926,7 +926,7 @@ def test_recharge_simulated_flag_follows_the_battery_provider(tmp_path):
 - Modify: `src/big_ros2_patrol/big_ros2_patrol/config_summary.py:28-30`
 - Test: `src/big_ros2_patrol/test/test_config_summary.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```python
 def test_summary_without_task_reports_the_standard_require_task_error(
@@ -940,16 +940,16 @@ def test_summary_without_task_reports_the_standard_require_task_error(
 
 （文件顶部补 `from dataclasses import replace`、`from big_ros2_core.errors import SiteConfigError`。）
 
-- [ ] **Step 2: 确认是红的**
-- [ ] **Step 3: 修复**
+- [x] **Step 2: 确认是红的**
+- [x] **Step 3: 修复**
 
 ```python
     profile = site.profile
     task = site.require_task()
 ```
 
-- [ ] **Step 4: 确认是绿的**
-- [ ] **Step 5: Commit** `fix(patrol): 巡检配置摘要走 require_task()，缺 task 的提示与其它入口一致`
+- [x] **Step 4: 确认是绿的**
+- [x] **Step 5: Commit** `fix(patrol): 巡检配置摘要走 require_task()，缺 task 的提示与其它入口一致`
 
 ---
 
@@ -968,7 +968,7 @@ def test_summary_without_task_reports_the_standard_require_task_error(
 - Modify: `src/big_ros2_patrol/big_ros2_patrol/engine.py:106,169`
 - Test: `src/big_ros2_patrol/test/test_engine.py`（追加）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `src/big_ros2_core/test/test_timestamps.py`：
 
@@ -1001,8 +1001,8 @@ def test_point_timestamps_are_utc_for_visit_only_and_condition_only_points(tmp_p
 
 （文件顶部补 `from datetime import datetime, timezone`。）
 
-- [ ] **Step 2: 确认是红的**：core 那条 `ModuleNotFoundError`；引擎那条 `tzinfo` 是本地时区
-- [ ] **Step 3: 实现**
+- [x] **Step 2: 确认是红的**：core 那条 `ModuleNotFoundError`；引擎那条 `tzinfo` 是本地时区
+- [x] **Step 3: 实现**
 
 `src/big_ros2_core/big_ros2_core/timestamps.py`：
 
@@ -1027,8 +1027,8 @@ def utc_timestamp() -> str:
 `engine.py`：加 `from big_ros2_core.timestamps import utc_timestamp`；两处
 `'timestamp': wall_time()` → `'timestamp': utc_timestamp()`（`wall_time` 仍用于进度文件与事件）。
 
-- [ ] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_core big_ros2_payload big_ros2_patrol`
-- [ ] **Step 5: Commit** `fix(patrol,payload): 点位 timestamp 统一为 UTC ISO，时间戳表达式收进 core`
+- [x] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_core big_ros2_payload big_ros2_patrol`
+- [x] **Step 5: Commit** `fix(patrol,payload): 点位 timestamp 统一为 UTC ISO，时间戳表达式收进 core`
 
 ---
 
@@ -1042,7 +1042,7 @@ def utc_timestamp() -> str:
 - Modify: `src/big_ros2_payload/big_ros2_payload/providers.py:5,33-43`
 - Test: `src/big_ros2_core/test/test_site_config.py`、`src/big_ros2_payload/test/test_providers.py`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 追加到 `test_site_config.py`：
 
@@ -1086,8 +1086,8 @@ def test_factory_reuses_measurements_parsed_by_site_loading(monkeypatch):
 
 （文件顶部补 `from big_ros2_core.task_config import load_measurements`。）
 
-- [ ] **Step 2: 确认是红的**：core 报 `AttributeError: measurement_values`；payload 的“不再读盘”那条 `pytest.fail`
-- [ ] **Step 3: 实现**
+- [x] **Step 2: 确认是红的**：core 报 `AttributeError: measurement_values`；payload 的“不再读盘”那条 `pytest.fail`
+- [x] **Step 3: 实现**
 
 `site_config.py`：
 
@@ -1117,8 +1117,8 @@ class ResolvedSite:
 
 并删掉 `from big_ros2_core.task_config import load_measurements`。
 
-- [ ] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_core big_ros2_payload big_ros2_patrol big_ros2_bringup`
-- [ ] **Step 5: Commit** `refactor(core,payload): 解析过的 measurements 随 ResolvedSite 带下去，不再读盘两次`
+- [x] **Step 4: 确认是绿的**；`colcon test --packages-select big_ros2_core big_ros2_payload big_ros2_patrol big_ros2_bringup`
+- [x] **Step 5: Commit** `refactor(core,payload): 解析过的 measurements 随 ResolvedSite 带下去，不再读盘两次`
 
 ---
 
@@ -1128,7 +1128,7 @@ class ResolvedSite:
 - Modify: `src/big_ros2_bringup/test/test_source_contract.py`（追加）
 - Modify: `src/big_ros2_core/big_ros2_core/site_cli.py:4`、`site_config.py:7`、`src/big_ros2_ros/big_ros2_ros/preflight.py:32`
 
-- [ ] **Step 1: 写失败测试**（追加到 `test_source_contract.py`）
+- [x] **Step 1: 写失败测试**（追加到 `test_source_contract.py`）
 
 ```python
 def test_production_modules_have_no_unused_imports():
@@ -1156,7 +1156,7 @@ def test_production_modules_have_no_unused_imports():
     assert not problems, '\n'.join(problems)
 ```
 
-- [ ] **Step 2: 确认是红的**，预期 3 行：
+- [x] **Step 2: 确认是红的**，预期 3 行：
 
 ```
 src/big_ros2_core/big_ros2_core/site_cli.py:4 未使用的导入 Path
@@ -1164,9 +1164,9 @@ src/big_ros2_core/big_ros2_core/site_config.py:7 未使用的导入 require_bool
 src/big_ros2_ros/big_ros2_ros/preflight.py:32 未使用的导入 CheckResult
 ```
 
-- [ ] **Step 3: 最小修复**：删掉这三个导入（`site_config.py` 从导入列表里去掉 `require_bool`，`preflight.py` 的导入列表里去掉 `CheckResult,`）
-- [ ] **Step 4: 确认是绿的**
-- [ ] **Step 5: Commit** `chore: 删掉 3 处未使用的导入，并加静态检查防止再出现`
+- [x] **Step 3: 最小修复**：删掉这三个导入（`site_config.py` 从导入列表里去掉 `require_bool`，`preflight.py` 的导入列表里去掉 `CheckResult,`）
+- [x] **Step 4: 确认是绿的**
+- [x] **Step 5: Commit** `chore: 删掉 3 处未使用的导入，并加静态检查防止再出现`
 
 ---
 
@@ -1182,7 +1182,7 @@ src/big_ros2_ros/big_ros2_ros/preflight.py:32 未使用的导入 CheckResult
 - Modify: `src/big_ros2_core/big_ros2_core/site_config.py`
 - Modify: `src/big_ros2_core/big_ros2_core/task_config.py`
 
-- [ ] **Step 1: 实现**
+- [x] **Step 1: 实现**
 
 `_validation.py` 顶部加 `from dataclasses import fields`，并新增：
 
@@ -1198,9 +1198,9 @@ def field_names(dataclass_type):
 随后 `site_config.py`、`task_config.py`、`robot_profile.py` 的 `from dataclasses import fields`
 都不再需要，一并删除（Task 13 的守卫会确认没有漏）。
 
-- [ ] **Step 2: 确认是绿的**：`colcon test --packages-select big_ros2_core big_ros2_bringup`
-- [ ] **Step 3: 确认仓库里不再有 `_names(`**：`grep -rn '_names(' src/big_ros2_core` 无输出
-- [ ] **Step 4: Commit** `refactor(core): dataclass 字段名函数三份合一`
+- [x] **Step 2: 确认是绿的**：`colcon test --packages-select big_ros2_core big_ros2_bringup`
+- [x] **Step 3: 确认仓库里不再有 `_names(`**：`grep -rn '_names(' src/big_ros2_core` 无输出
+- [x] **Step 4: Commit** `refactor(core): dataclass 字段名函数三份合一`
 
 ---
 
@@ -1214,7 +1214,7 @@ def field_names(dataclass_type):
 - Create: `src/big_ros2_bringup/test/script_fixture.py`
 - Create: `src/big_ros2_bringup/test/test_script_flows.py`
 
-- [ ] **Step 1: 写替身与沙箱** `src/big_ros2_bringup/test/script_fixture.py`：
+- [x] **Step 1: 写替身与沙箱** `src/big_ros2_bringup/test/script_fixture.py`：
 
 ```python
 """脚本流程测试的替身与沙箱：假的 site_cli / ros2 / colcon / pgrep。不启动 ROS，不读真实 site。"""
@@ -1248,13 +1248,13 @@ case " $* " in
     printf "BIG_ROS2_RUNTIME_ENV=''\nBIG_ROS2_RUNTIME_PATTERN='%s'\n" "$FAKE_RUNTIME_PATTERN" ;;
   *" -m big_ros2_core.site_cli validate "*) ;;
   *" -m big_ros2_core.site_cli get "*)
-    key="${*##* }"
+    for key; do :; done        # 循环结束后 key 就是最后一个参数（要取的字段名）
     case "$key" in
 @@CASES@@
     esac ;;
-  *" -m big_ros2_ros.odom_snapshot ")*)
+  *" -m big_ros2_ros.odom_snapshot "*)
     printf '%s\n' "$FAKE_ODOM_LINE" ;;
-  *" -m big_ros2_mapping.route_driver ")*)
+  *" -m big_ros2_mapping.route_driver "*)
     printf 'fake route_driver: %s\n' "$*" ;;
   *" -m pytest "*)
     printf 'fake pytest: %s\n' "$*" ;;
@@ -1310,6 +1310,18 @@ def install_scripts(scripts_dir):
     return scripts_dir
 
 
+def leftover_process(*command_line):
+    """起一个只会睡觉的进程，它的命令行里有给定的文字，用来冒充“残留进程”。
+    不用 sleep：macOS 的 sleep 不接受多余参数，bash -c 又会把单条命令直接 exec 掉。"""
+    return subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(60)', ' '.join(command_line)])
+
+
+def stop(process):
+    process.kill()
+    process.wait()
+
+
 class Sandbox:
     """假的 site、假的工具和日志目录。用法：sandbox.run(脚本, *参数)。"""
 
@@ -1356,9 +1368,10 @@ class Sandbox:
         }
 
     def run(self, script, *args, env=None):
+        # 固定用系统自带的 /bin/bash（macOS 上是 3.2）：脚本必须兼容它，测试也只在它上面跑才有意义
         return subprocess.run(
-            ['bash', str(script), *args], env=env or self.env,
-            capture_output=True, text=True, timeout=60)
+            ['/bin/bash', str(script), *args], env=env or self.env,
+            capture_output=True, encoding='utf-8', errors='replace', timeout=60)
 
     def with_real_pgrep(self):
         """保留替身工具，但用真的 pgrep（要检测测试自己起的“残留进程”时用）。"""
@@ -1372,13 +1385,12 @@ class Sandbox:
         return env
 ```
 
-- [ ] **Step 2: 写流程测试** `src/big_ros2_bringup/test/test_script_flows.py`：
+- [x] **Step 2: 写流程测试** `src/big_ros2_bringup/test/test_script_flows.py`：
 
 ```python
 """入口脚本的流程级测试：用替身驱动真实脚本，断言它们实际交给了下游什么。"""
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
@@ -1408,6 +1420,17 @@ def test_start_script_passes_explicit_switches_to_the_launch(sandbox, directory,
         'check_timeout:=5']
 
 
+def test_start_script_refuses_to_launch_while_a_leftover_process_is_running(sandbox):
+    leftover = script_fixture.leftover_process('gz sim -r -s /tmp/world.sdf')
+    try:
+        proc = sandbox.run(PATROL / '01_start.sh', env=sandbox.with_real_pgrep())
+    finally:
+        script_fixture.stop(leftover)
+    assert proc.returncode == 1
+    assert '上一轮的进程还在' in proc.stderr
+    assert not sandbox.ros_log.exists()
+
+
 def test_site_argument_reaches_bootstrap_and_wins_over_the_environment(sandbox):
     env = dict(sandbox.env, BIG_ROS2_SITE='/from/environment/site.yaml')
     proc = sandbox.run(MAPPING / '02_pre_drive_check.sh', '--site=demo', env=env)
@@ -1416,19 +1439,6 @@ def test_site_argument_reaches_bootstrap_and_wins_over_the_environment(sandbox):
     assert len(bootstrap) == 1 and ' --site demo ' in bootstrap[0]
     assert lines(sandbox.ros_log) == [
         f'run big_ros2_ros preflight --site {SITE} --check-set mapping --timeout 90']
-
-
-def test_start_script_refuses_to_launch_while_a_leftover_process_is_running(sandbox):
-    leftover = subprocess.Popen(['sleep', '30', 'gz sim -r -s /tmp/world.sdf'])
-    try:
-        proc = sandbox.run(
-            PATROL / '01_start.sh', env=sandbox.with_real_pgrep())
-    finally:
-        leftover.kill()
-        leftover.wait()
-    assert proc.returncode == 1
-    assert '上一轮的进程还在' in proc.stderr
-    assert not sandbox.ros_log.exists()
 
 
 def test_run_patrol_checks_health_first_then_starts_the_client(sandbox):
@@ -1446,15 +1456,13 @@ def test_run_patrol_checks_health_first_then_starts_the_client(sandbox):
 
 
 def test_run_patrol_refuses_a_second_client(sandbox):
-    client = ('/ws/install/big_ros2_patrol/lib/big_ros2_patrol/big_patrol_client '
-              '--site /sites/other/site.yaml')
-    other = subprocess.Popen(['sleep', '30', client])
+    other = script_fixture.leftover_process(
+        '/ws/install/big_ros2_patrol/lib/big_ros2_patrol/big_patrol_client '
+        '--site /sites/other/site.yaml')
     try:
-        proc = sandbox.run(
-            PATROL / '02_run_patrol.sh', env=sandbox.with_real_pgrep())
+        proc = sandbox.run(PATROL / '02_run_patrol.sh', env=sandbox.with_real_pgrep())
     finally:
-        other.kill()
-        other.wait()
+        script_fixture.stop(other)
     assert proc.returncode == 1
     assert '已经有一个巡检客户端在运行' in proc.stderr
     assert not sandbox.ros_log.exists()
@@ -1554,8 +1562,9 @@ def test_save_map_script_lists_promotes_and_rolls_back_without_a_running_sim(
     rolled_back = sandbox.run(script, '--rollback', '20261220_100000', env=env)
     assert rolled_back.returncode == 0, rolled_back.stdout + rolled_back.stderr
     assert (site_map / 'map.pgm').read_text(encoding='utf-8') == 'old'
-    calls = [line.split(' map_promote ')[1]
-             for line in lines(sandbox.cli_log) if ' map_promote ' in line]
+    calls = [line.split('.map_promote ')[1]
+             for line in lines(sandbox.cli_log)
+             if line.startswith('-m big_ros2_mapping.map_promote ')]
     assert calls == [
         f'list --maps-dir {site_map} --name map',
         f'promote --maps-dir {site_map} --name map --candidate 20261220_100000',
@@ -1588,7 +1597,7 @@ def test_drive_script_runs_site_routes_then_teleop(sandbox):
     proc = sandbox.run(MAPPING / '04_drive.sh', 'all')
     assert proc.returncode == 0, proc.stdout + proc.stderr
     routes = [line.split('.route_driver ')[1] for line in lines(sandbox.cli_log)
-              if ' -m big_ros2_mapping.route_driver ' in line]
+              if line.startswith('-m big_ros2_mapping.route_driver ')]
     assert routes == [
         f'--site {SITE} --route {sandbox.values["auto_route"]}',
         f'--site {SITE} --route {sandbox.values["inner_route"]}']
@@ -1613,8 +1622,14 @@ def test_unknown_site_is_rejected_before_any_ros_command(tmp_path):
     assert not sandbox.ros_log.exists()
 ```
 
-- [ ] **Step 3: 全绿**：`cd src/big_ros2_bringup && python3 -m pytest test/test_script_flows.py -q -p no:cacheprovider`
-- [ ] **Step 4: Commit** `test(bringup): 用替身驱动真实脚本的流程级测试`
+- [x] **Step 3: 全绿**：`cd src/big_ros2_bringup && python3 -m pytest test/test_script_flows.py -q -p no:cacheprovider`
+
+执行时订正（上面的代码块已替换为实际提交的文件）：替身脚本里两条 `case` 分支结尾误写成
+`")*)`（应为 `"*)`）；取最后一个参数的 `${*##* }` 在 bash 里是对每个位置参数分别删除、等于没删，
+改为 `for key; do :; done`；冒充残留进程的 `sleep 30 <文字>` 在 macOS 上不成立（sleep 不接受多余
+参数，bash -c 会把单条命令直接 exec 掉），改为纯 Python 的睡眠进程把文字放进参数；两处日志过滤
+误以为行首有空格，改为 `startswith`。
+- [x] **Step 4: Commit** `test(bringup): 用替身驱动真实脚本的流程级测试`
 
 ---
 
@@ -1626,7 +1641,7 @@ install-only”。此前只有人工验收覆盖。
 **Files:**
 - Create: `src/big_ros2_bringup/test/test_selftest_script.py`
 
-- [ ] **Step 1: 写测试** `src/big_ros2_bringup/test/test_selftest_script.py`：
+- [x] **Step 1: 写测试** `src/big_ros2_bringup/test/test_selftest_script.py`：
 
 ```python
 """00_selftest.sh 的流程级测试：在假的安装布局与假的源码树布局里各跑一遍。"""
@@ -1640,12 +1655,17 @@ import script_fixture  # noqa: E402
 from script_fixture import SITE, lines  # noqa: E402
 
 
+def site_packages(ws):
+    """让 _common.sh 能找到 big_ros2_core 的位置（只要求目录存在，site_cli 由替身顶替）。"""
+    (ws / 'install/big_ros2_core/lib/python3.11/site-packages').mkdir(parents=True)
+
+
 @pytest.mark.parametrize('folder', ('mapping', 'patrol'))
 def test_selftest_skips_build_when_only_the_install_tree_exists(tmp_path, folder):
     ws = tmp_path / 'ws'
     scripts = script_fixture.install_scripts(
         ws / 'install/big_ros2_bringup/share/big_ros2_bringup/scripts')
-    (ws / 'install/big_ros2_core/lib/python3.11/site-packages').mkdir(parents=True)
+    site_packages(ws)
     sandbox = script_fixture.Sandbox(tmp_path)
 
     proc = sandbox.run(scripts / folder / '00_selftest.sh')
@@ -1657,8 +1677,10 @@ def test_selftest_skips_build_when_only_the_install_tree_exists(tmp_path, folder
     assert (f'launch big_ros2_bringup {folder}.launch.py --show-args'
             in lines(sandbox.ros_log))
     assert 'launch demo_adapter adapter.launch.py --show-args' in lines(sandbox.ros_log)
-    assert (f'validate --site {SITE} --workspace-root {ws} --need {folder}'
-            in lines(sandbox.cli_log))
+    # site_cli 的日志行以 “-m big_ros2_core.site_cli ” 开头，所以按结尾比对
+    assert any(line.endswith(
+        f'validate --site {SITE} --workspace-root {ws} --need {folder}')
+        for line in lines(sandbox.cli_log))
 
 
 @pytest.mark.parametrize('folder', ('mapping', 'patrol'))
@@ -1666,7 +1688,10 @@ def test_selftest_builds_and_tests_in_a_source_tree_under_nounset(tmp_path, fold
     ws = tmp_path / 'ws'
     scripts = script_fixture.install_scripts(ws / 'src/big_ros2_bringup/scripts')
     (ws / 'src/big_ros2_bringup/package.xml').write_text('<package/>\n', encoding='utf-8')
-    (ws / 'install/big_ros2_core/lib/python3.11/site-packages').mkdir(parents=True)
+    site_packages(ws)
+    # selftest 第 3 步核对的是安装目录里的入口脚本：源码树布局下也要有一份构建产物
+    script_fixture.install_scripts(
+        ws / 'install/big_ros2_bringup/share/big_ros2_bringup/scripts')
     # 模拟 ROS 的 setup 文件：引用一个没有定义的变量。set -u 开着时直接 source 会让脚本当场退出。
     (ws / 'install/setup.bash').write_text(
         'printf "%s\\n" "$BIG_ROS2_SELFTEST_UNSET_VARIABLE"\n', encoding='utf-8')
@@ -1680,12 +1705,16 @@ def test_selftest_builds_and_tests_in_a_source_tree_under_nounset(tmp_path, fold
         f'{ws} | build --symlink-install', f'{ws} | test', f'{ws} | test-result --verbose']
 ```
 
-- [ ] **Step 2: 全绿**
-- [ ] **Step 3: 反向验证守卫有效**（一次性、不提交）：把脚本拷到 /tmp，把 selftest 里的
+- [x] **Step 2: 全绿**
+- [x] **Step 3: 反向验证守卫有效**（一次性、不提交）：把脚本拷到 /tmp，把 selftest 里的
   `big_common_source_safe "$BIG_ROS2_WS_ROOT/install/setup.bash"` 换成裸 `source`，确认
   `test_selftest_builds_and_tests_in_a_source_tree_under_nounset` 会红（退出码 1、
   `unbound variable`）。记下输出，写进 migration.md。
-- [ ] **Step 4: Commit** `test(bringup): selftest 在安装布局与源码树布局下的流程测试`
+- [x] **Step 4: Commit** `test(bringup): selftest 在安装布局与源码树布局下的流程测试`
+
+执行时订正：`validate` 那条断言原来用 `in lines(...)`（整行相等），而 site_cli 的日志行带
+`-m big_ros2_core.site_cli ` 前缀，改为按结尾比对；源码树布局的夹具补上安装目录里的入口脚本
+（selftest 第 3 步核对的是安装产物）。上面的代码块已替换为实际提交的文件。
 
 ---
 
@@ -1699,7 +1728,7 @@ def test_selftest_builds_and_tests_in_a_source_tree_under_nounset(tmp_path, fold
 - Modify: `src/big_ros2_bringup/test/site_fixture.py`（夹具里的 rviz 从 `Panels: []` 换成最小合法配置）
 - Modify: `src/big_ros2_bringup/test/test_site_contract.py`
 
-- [ ] **Step 1: 写检查**（追加到 `test_site_contract.py`，并在遍历 site 的循环里、资产检查之后调用；
+- [x] **Step 1: 写检查**（追加到 `test_site_contract.py`，并在遍历 site 的循环里、资产检查之后调用；
 文件顶部补 `import yaml`）
 
 ```python
@@ -1729,7 +1758,7 @@ def check_rviz_follows_the_profile(path, profile):
                 check_rviz_follows_the_profile(rviz, site.profile)
 ```
 
-- [ ] **Step 2: 确认夹具那条先红**（`Panels: []` 解析不出 `Visualization Manager`），再把
+- [x] **Step 2: 确认夹具那条先红**（`Panels: []` 解析不出 `Visualization Manager`），再把
   `site_fixture.write_generic_site` 的 rviz 部分换成：
 
 ```python
@@ -1753,8 +1782,12 @@ RVIZ_VIEW = {
         }
 ```
 
-- [ ] **Step 3: 全绿**，且现有 site（`go2_factory_20x15` 的两份 rviz）也通过这条检查（0 skipped）
-- [ ] **Step 4: Commit** `test(bringup): site 契约测试检查 RViz 配置`
+- [x] **Step 3: 全绿**，且现有 site（`go2_factory_20x15` 的两份 rviz）也通过这条检查（0 skipped）
+
+执行时补充：site 契约测试里原有两条用夹具的测试都是 `with_rviz=False`，新检查在没装 site 的机器上
+根本不会被测到。另加两条用夹具的测试：合法的最小配置通过；把 patrol.rviz 的 Fixed Frame 改成
+`odom` 后被拒（`match='patrol.rviz'`）。这两条在夹具还是 `Panels: []` 时红（KeyError）。
+- [x] **Step 4: Commit** `test(bringup): site 契约测试检查 RViz 配置`
 
 ---
 
@@ -1764,7 +1797,7 @@ RVIZ_VIEW = {
 - Modify: `docs/index.md`
 - Modify: `docs/migration.md`
 
-- [ ] **Step 1: `docs/index.md` 逐处订正**
+- [x] **Step 1: `docs/index.md` 逐处订正**
 
 | 位置 | 改动 |
 |---|---|
@@ -1782,30 +1815,30 @@ RVIZ_VIEW = {
 | §11 测试清单（L1212-1219） | 各行补齐实际存在的测试文件（含每包的 `test_import.py`）；ros 行把 `test_preflight_cli.py` 改为 `test_preflight.py`；bringup 行列出 `test_script_contract.py`、`test_script_flows.py`、`test_selftest_script.py`、`test_source_contract.py`、`test_mapping_launch.py`、`test_patrol_launch.py` 及它们守住的断言 |
 | §12 已知坑 | “cleanup 被 site 校验挡住”一行补“进程模式按安装路径匹配，裸名字会误伤编辑器与测试”；“macOS bash 3.2 中文变量”一行补上这次的两个实例；加一行“`package.xml` 与真实 import 不一致” |
 
-- [ ] **Step 2: `docs/migration.md` 追加 “Structure review fixes — 2026-12-20”**：本轮的有意行为变更
+- [x] **Step 2: `docs/migration.md` 追加 “Structure review fixes — 2026-12-20”**：本轮的有意行为变更
   （UTF-8 区域下两条报错路径、残留进程模式收紧、录包 `--topics`、`06_monitor.sh pose` 恢复速度、
   `standard_args` 过滤、`recharge.simulated` 取自 provider、点位 `timestamp` 统一 UTC、
   配置摘要的错误提示）与逐项验证证据（每条先红后绿、全量 `colcon test`、真实 selftest、无界面仿真）。
-- [ ] **Step 3: 核对文档里不再有 `big_patrol_preflight`、`test_preflight_cli.py`**：
+- [x] **Step 3: 核对文档里不再有 `big_patrol_preflight`、`test_preflight_cli.py`**：
   `grep -nE 'big_patrol_preflight|test_preflight_cli' docs/index.md` 无输出
-- [ ] **Step 4: Commit** `docs: 施工图订正与结构修复的验证记录`
+- [x] **Step 4: Commit** `docs: 施工图订正与结构修复的验证记录`
 
 ---
 
 ### Task 19: 最终验证与独立评审
 
-- [ ] **Step 1: 全量构建与测试**（source ROS + 框架 + 扩展）：
+- [x] **Step 1: 全量构建与测试**（source ROS + 框架 + 扩展）：
   `colcon build --symlink-install` → 9 packages finished；`colcon test` →
   `colcon test-result --test-result-base build --verbose` 0 errors / 0 failures / 0 skipped。记下总项数。
-- [ ] **Step 2: 真实 `00_selftest.sh`**（`env -i`，不带 `--no-build`，完整跑构建与测试）→ 退出码 0、“自测通过”。
-- [ ] **Step 3: 无界面仿真冒烟**（同复核时的做法）：`mapping/01_start.sh --headless --no-rviz` 体检通过，
+- [x] **Step 2: 真实 `00_selftest.sh`**（`env -i`，不带 `--no-build`，完整跑构建与测试）→ 退出码 0、“自测通过”。
+- [x] **Step 3: 无界面仿真冒烟**（同复核时的做法）：`mapping/01_start.sh --headless --no-rviz` 体检通过，
   运行期间执行 `mapping/06_monitor.sh --site=go2_factory_20x15 pose`，确认真实输出含“位姿”与“速度”；
   `patrol/01_start.sh --headless --no-rviz` 体检通过；两次都用进程组 SIGINT 收尾，退出码 0、零残留。
-- [ ] **Step 4: UTF-8 区域下的真实报错路径**：`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` 下执行
+- [x] **Step 4: UTF-8 区域下的真实报错路径**：`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` 下执行
   `mapping/04_drive.sh --site=go2_factory_20x15 auto`（仿真没起）→ 看到 `[FAIL] 仿真/运行环境没在跑`，退出码 1。
-- [ ] **Step 5: 独立评审**：把本轮 diff 与本计划交给 code-reviewer 子代理做一次不预设结论的评审，
+- [x] **Step 5: 独立评审**：把本轮 diff 与本计划交给 code-reviewer 子代理做一次不预设结论的评审，
   逐条核实它的发现后再处理。
-- [ ] **Step 6: 勾选本计划全部复选框，更新记忆。**
+- [x] **Step 6: 勾选本计划全部复选框，更新记忆。**
 
 ---
 

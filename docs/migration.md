@@ -186,3 +186,106 @@ Side effects and observations outside the six fixes (not changed):
 - Adapter `gait_anim.py` can print a `KeyboardInterrupt` traceback from `destroy_node()` in its `finally` block when the launch is interrupted (seen once in the patrol run's shutdown, not in the mapping runs).
 - `preflight.py` and `scan_health.py` use `SignalHandlerOptions.NO` without restoring the default SIGINT handler; started with SIGINT ignored they cannot be interrupted by SIGINT. Both are time-bounded and command no motion.
 - After `00_selftest.sh` builds the framework with `runtime.env` sourced, the framework `install/setup.bash` chain also pulls in the extension install, so the adapter is found even when only the framework is sourced.
+
+### Structure review fixes — 2026-12-20
+
+A second full review against `docs/index.md` (plan:
+`docs/superpowers/plans/2026-12-20-big-ros2-structure-fixes.md`) confirmed the
+framework structure matches the blueprint and produced a list of code / doc /
+test discrepancies. The user approved three groups of fixes, each fixed
+test-first in its own commit on `main`: dependency declarations, deprecated
+usage, dead values and hygiene; `build_command` extraction and
+`standard_args` wiring; restoring test assertions lost in the migration and
+correcting the blueprint. 24 commits on top of `5767bad`.
+
+Two real defects were found while writing the plan and fixed in the same round:
+
+- System bash 3.2 under a UTF-8 locale merges the first byte of a full-width
+  punctuation character after a variable name into that name. `_common.sh`
+  had two error messages written as `$path（…` / `$pattern）`, so under
+  `set -u` those error paths died with `unbound variable` instead of printing
+  the message (C locale unaffected). Fixed with `${path}` / `${pattern}`.
+- Framework executables in the leftover-process pattern were bare names
+  (`teleop_arrow`, `big_ros2_ros/preflight`, `big_ros2_mapping/(…)`,
+  `big_patrol_client`), so `06_*`/`cleanup --kill` treated an editor, `git
+  diff`, `rg` or `pytest` working on the source tree as a leftover process
+  and stopped it (SIGINT → SIGTERM). Framework executables are now matched
+  by install path (`lib/<pkg>/<exe>`) or `python3 -m big_ros2_mapping.<tool>`;
+  `02_run_patrol.sh` uses `BIG_PATROL_CLIENT_PATTERN`; the never-existing
+  `big_patrol_preflight` was removed and `map_saver_cli` added.
+
+Intentional behavior changes (assertions/tests updated accordingly):
+
+- The two `_common.sh` error paths print their intended message, not
+  `unbound variable`, under a UTF-8 locale.
+- Leftover-process matching is path/module-based for framework executables
+  (no longer matches e.g. `vim …/teleop_arrow.py`). Third-party names
+  (`gz sim`, `rviz2`, `ros2 launch`, …) remain bare substrings (pre-existing).
+- `mapping/03_record_bag.sh` uses `ros2 bag record … --topics …` (positional
+  topics are flagged deprecated by Jazzy).
+- `06_monitor.sh` (`pose` / `snapshot` / `live`) prints pose **and speed**
+  again; the implementation moved to `big_ros2_ros.odom_snapshot`
+  (`python3 -m big_ros2_ros.odom_snapshot <topic>`).
+- Bringup passes only the standard adapter arguments declared in
+  `RobotAdapterSpec.standard_args`; `z_pose` is never passed. Unknown names
+  in `standard_args` are rejected at load time (`AdapterLoadError`) instead
+  of being silently skipped.
+- `recharge.simulated` / `battery_low.simulated` come from the battery
+  provider's `simulated` attribute (`ScriptedBattery=True`, others `False`);
+  the engine no longer hardcodes the provider id `'scripted'`.
+- Point `timestamp` for `[]` and `[check_conditions]` points is UTC ISO
+  (same as captured points), from `big_ros2_core.timestamps.utc_timestamp()`;
+  event / run-level timestamps remain local time.
+- `big_patrol_config_summary` raises the standard `require_task()` error
+  ("site 未配置 `task_config`：先完成建图并测绘点位").
+- `measurements.yaml` is parsed and validated once, at site load;
+  `ResolvedSite.measurement_values` carries the parsed data and `build_payload`
+  no longer reads the file. Deleting the file after loading no longer affects
+  the loaded site (a missing file still fails at load). The client integration
+  test that triggered payload failure by deleting the file now uses
+  `replace(site, measurement_values=None)`; its assertions are unchanged.
+- `test_engine.py` stays under 500 lines: report-source tests live in
+  `test_engine_report_sources.py`.
+
+Verification evidence (after the last commit, `35866fb`):
+
+- `colcon test` with the framework and extension workspaces sourced:
+  `486 tests, 0 errors, 0 failures, 0 skipped` (427 at baseline). With only
+  ROS sourced: 0 errors, 0 failures, 2 skipped (the two real-adapter contract
+  tests skip explicitly — as designed).
+- `env -i` clean shell, real `mapping/00_selftest.sh --site=go2_factory_20x15`
+  (full build + tests): framework `483/0/0/0` at that time, extension
+  `265/0/0/0`, site tests `34 passed`, "自测通过", exit 0.
+- Real headless smoke (clean env, project scripts): `mapping/01_start.sh`
+  preflight passed 8/8; while it ran, `06_monitor.sh pose` printed
+  `位姿 x=9.40 m  y=2.15 m  朝向 0° … 速度  前进 0.00 m/s` and
+  `03_record_bag.sh` (with `--topics`) recorded and verified `/scan /odom /tf`
+  with no deprecation warning. `patrol/01_start.sh` preflight passed 11/11
+  (Nav2 12 lifecycle nodes active). Both launches exited 0 on process-group
+  SIGINT, zero leftover processes.
+- `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` `04_drive.sh auto` with no simulation
+  running: `[FAIL] 仿真/运行环境没在跑（需要匹配 gz sim）`, exit 1, no
+  `unbound variable`.
+- Per commit, the new test was seen failing before the fix; additionally the
+  new test files were run against a `git archive 5767bad` copy (the flow tests
+  fail exactly on the `--topics` and odom_snapshot cases there; the adapter
+  validation and timestamp tests fail on the old code as expected; the
+  static contract assertions that lock in pre-existing behavior pass).
+- Independent review (code-reviewer subagent, read-only): no Critical. Two
+  Important items — the missing ledger (this section) and `standard_args`
+  typos being silently skipped — the latter fixed in `595f20a`; minors
+  addressed in `0e53726`, `25e6796`; the `-0°` heading in `35866fb`.
+
+Observations outside this round (not changed):
+
+- `preflight.py` uses `SignalHandlerOptions.NO` and can be interrupted inside
+  its `finally` cleanup (`node.destroy_node()`) if a SIGINT arrives in the
+  short window after it prints the result (seen once when the smoke driver
+  sent SIGINT immediately; 1 of 3 immediate runs vs 0 of 2 after a 2 s delay;
+  the pre-change smoke did not hit the window). The launch still exits 0 and
+  no process is left; not introduced by this round, not fixed here.
+- Third-party leftover patterns (`gz sim`, `rviz2`, `ros2 launch`, `ros2 bag`)
+  are still bare substrings; a search command containing one of them can
+  match. Pre-existing; candidate for a follow-up.
+- Adapter package (`big_ros2_go2_adapter`) and site repo observations from the
+  previous round are unchanged (both repos still have 0 commits).
