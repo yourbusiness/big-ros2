@@ -1,4 +1,5 @@
 """Patrol engine tests with lightweight fakes (no ROS, no Gazebo)."""
+from datetime import datetime, timezone
 import json
 import time
 from pathlib import Path
@@ -295,6 +296,16 @@ def test_recharge_simulated_flag_follows_the_battery_provider(tmp_path):
     assert engine.summary['recharge']['simulated'] is False
     battery_low = next(e for e in events(reporter) if e['event'] == 'battery_low')
     assert battery_low['simulated'] is False
+
+
+def test_point_timestamps_are_utc_for_visit_only_and_condition_only_points(tmp_path):
+    """同一个 summary.json 里，点位 timestamp 不能因为动作不同而是两种格式。"""
+    for run_id, actions in (('run_1', ()), ('run_2', ('check_conditions',))):
+        task = make_task([waypoint('pt_01', actions=actions)])
+        engine, _ = build_engine(tmp_path, task, run_id=run_id)
+        assert engine.run() == 'succeeded'
+        stamp = datetime.fromisoformat(engine.summary['points'][0]['timestamp'])
+        assert stamp.tzinfo == timezone.utc, actions
 
 
 def test_pose_failed_retries_then_skips_with_reason(tmp_path):

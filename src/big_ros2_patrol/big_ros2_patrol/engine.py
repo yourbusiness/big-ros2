@@ -2,6 +2,7 @@
 import time
 import traceback
 
+from big_ros2_core.timestamps import utc_timestamp
 from big_ros2_payload.conditions import evaluate_conditions
 
 from .reporting import wall_time
@@ -103,7 +104,7 @@ class PatrolEngine:
                 return
             result = self._base_result(waypoint)
             result.update({
-                'actual_pose': pose_lookup.pose, 'timestamp': wall_time(),
+                'actual_pose': pose_lookup.pose, 'timestamp': utc_timestamp(),
                 'photo': None, 'measurements': None,
                 'exposure_gain': 1.0, 'effective_lux': None,
                 'condition_adjustments': [],
@@ -166,7 +167,7 @@ class PatrolEngine:
                     effective = (round(result.effective_lux, 1)
                                  if result.effective_lux is not None else None)
                     point.update({
-                        'actual_pose': pose_lookup.pose, 'timestamp': wall_time(),
+                        'actual_pose': pose_lookup.pose, 'timestamp': utc_timestamp(),
                         'photo': None, 'measurements': None,
                         'exposure_gain': gain, 'effective_lux': effective,
                         'condition_adjustments': adjustments,

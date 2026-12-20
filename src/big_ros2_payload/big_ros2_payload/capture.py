@@ -1,7 +1,8 @@
 """Capture providers that consume Sampler snapshots and return typed results."""
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
+
+from big_ros2_core.timestamps import utc_timestamp
 
 from .conditions import CaptureResult, ConditionSample
 from .image_io import save_image_png
@@ -59,7 +60,7 @@ class CameraCapture:
                 ok=True,
                 photo=destination.relative_to(Path(run_dir)).as_posix(),
                 actual_pose=lookup.pose,
-                timestamp=datetime.now(timezone.utc).isoformat(),
+                timestamp=utc_timestamp(),
             )
         except Exception as exc:  # Provider boundary: engine records and retries failure.
             return CaptureResult(ok=False, error=f'{type(exc).__name__}: {exc}')

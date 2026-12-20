@@ -1,8 +1,9 @@
 """Interruptible simulated and manual charging behaviors."""
-from datetime import datetime, timezone
 import threading
 import time
 from typing import Protocol
+
+from big_ros2_core.timestamps import utc_timestamp
 
 
 CHARGING_STEPS = 5
@@ -18,10 +19,6 @@ def _wait_until(predicate, timeout_s):
             return False
         waiter.wait(min(0.1, remaining))
     return True
-
-
-def _finished_at():
-    return datetime.now(timezone.utc).isoformat()
 
 
 class ChargingBehavior(Protocol):
@@ -56,7 +53,7 @@ class TimedCharging:
             emit('charging_progress', charging_point.name,
                  battery_percent=target['battery_percent'], simulated=True, **extra)
         target.update(
-            status='charged', battery_percent=100.0, finished_at=_finished_at())
+            status='charged', battery_percent=100.0, finished_at=utc_timestamp())
         emit('charging_complete', charging_point.name,
              battery_percent=100.0, simulated=True, **extra)
         return 'charged'
