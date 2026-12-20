@@ -224,3 +224,10 @@ def test_unknown_argument_is_rejected_before_touching_ros():
         capture_output=True, encoding='utf-8', errors='replace', timeout=60)
     assert proc.returncode == 2
     assert '不认识的参数' in proc.stderr
+
+
+def test_mapping_monitor_pose_delegates_to_the_shared_odom_snapshot_module():
+    """位姿与速度的打印是 big_ros2_ros 里带测试的模块，不是脚本内嵌的一段 Python。"""
+    source = read(MAPPING / '06_monitor.sh')
+    assert 'python3 -m big_ros2_ros.odom_snapshot "$TOPIC_ODOM"' in source
+    assert 'rclpy' not in source and 'quaternion' not in source

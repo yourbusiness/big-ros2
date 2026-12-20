@@ -5,7 +5,7 @@ BIG_USAGE=$(cat <<'EOF'
   bash mapping/06_monitor.sh [--site=<id|路径>] [snapshot|services|live|pose] [--interval=秒]
   bash mapping/06_monitor.sh --help
 
-只读监控：节点/话题/服务列表、实时位姿或一次性位姿快照。
+只读监控：健康快照、节点/话题/服务列表、位姿与速度（实时或一次性）。
 EOF
 )
 for arg in "$@"; do case "$arg" in -h|--help) printf '%s\n' "$BIG_USAGE"; exit 0 ;; esac; done
@@ -35,30 +35,7 @@ case "$INTERVAL" in ''|*[!0-9]*) big_fail '--interval 要填正整数'; exit 2 ;
 TOPIC_ODOM="$(big_common_site_get profile.topics.odom)"
 
 print_pose() {
-  python3 - "$TOPIC_ODOM" <<'PY'
-import math, sys, time
-import rclpy
-from nav_msgs.msg import Odometry
-topic = sys.argv[1]
-rclpy.init()
-node = rclpy.create_node('big_ros2_mapping_monitor_pose')
-got = []
-try:
-    node.create_subscription(Odometry, topic, got.append, 10)
-    deadline = time.monotonic() + 5.0
-    while not got and time.monotonic() < deadline:
-        rclpy.spin_once(node, timeout_sec=0.2)
-finally:
-    node.destroy_node()
-    rclpy.try_shutdown()
-if not got:
-    print(f'  [WARN] 没收到 {topic}')
-    sys.exit(0)
-pose = got[0].pose.pose
-q = pose.orientation
-yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z)) * 180.0 / math.pi
-print(f'位姿 x={pose.position.x:.2f} y={pose.position.y:.2f} 朝向 {yaw:.0f}°')
-PY
+  python3 -m big_ros2_ros.odom_snapshot "$TOPIC_ODOM"
 }
 
 case "$MODE" in
