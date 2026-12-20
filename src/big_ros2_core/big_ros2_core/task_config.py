@@ -1,0 +1,323 @@
+from dataclasses import dataclass
+from dataclasses import fields
+import json
+import re
+
+from ._validation import (
+    read_yaml,
+    require_int,
+    require_keys,
+    require_mapping,
+    require_number,
+    require_string,
+)
+from .errors import ConfigError
+
+
+class TaskConfigError(ConfigError):
+    pass
+
+
+_NAME = re.compile(r'^[A-Za-z0-9_-]+$')
+_ACTIONS = ('check_conditions', 'capture')
+_CONDITIONS = ('motion_stable', 'image_fresh', 'illumination_range')
+
+
+@dataclass(frozen=True)
+class Waypoint:
+    name: str
+    device: str
+    x: float
+    y: float
+    yaw: float
+    actions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    max_retries: int = 1
+    server_wait_timeout_s: float = 30.0
+    navigation_timeout_s: float = 120.0
+
+
+@dataclass(frozen=True)
+class CapturePolicy:
+    settle_timeout_s: float = 8.0
+    image_timeout_s: float = 5.0
+    stable_linear_speed_mps: float = 0.03
+    stable_angular_speed_rps: float = 0.05
+    conditions: tuple[str, ...] = _CONDITIONS
+    illumination_min: float = 100.0
+    illumination_max: float = 1200.0
+    exposure_gain_min: float = 0.25
+    exposure_gain_max: float = 4.0
+    exposure_gain_step: float = 0.5
+
+
+@dataclass(frozen=True)
+class ChargingPolicy:
+    duration_s: float = 10.0
+    initial_percent: float = 35.0
+
+
+@dataclass(frozen=True)
+class LowBatteryPolicy:
+    after_waypoint: str
+    battery_percent: float
+    threshold_percent: float
+
+
+@dataclass(frozen=True)
+class Policy:
+    retry: RetryPolicy
+    capture: CapturePolicy
+    charging: ChargingPolicy
+    low_battery: LowBatteryPolicy | None
+
+
+@dataclass(frozen=True)
+class TaskConfig:
+    name: str
+    frame_id: str
+    waypoints: tuple[Waypoint, ...]
+    charging_point: Waypoint | None
+    policy: Policy
+
+
+def _names(dataclass_type):
+    return tuple(item.name for item in fields(dataclass_type))
+
+
+def _percent(value, label):
+    value = require_number(value, label)
+    if not 0.0 <= value <= 100.0:
+        raise ValueError(f'{label} 必须在 0 到 100 之间')
+    return value
+
+
+def _pose(value, label):
+    value = require_mapping(value, f'{label}.pose', ('x', 'y', 'yaw'))
+    require_keys(value, f'{label}.pose', ('x', 'y', 'yaw'))
+    return {
+        key: require_number(value[key], f'{label}.pose.{key}')
+        for key in ('x', 'y', 'yaw')
+    }
+
+
+def _waypoint(value, label, seen, charging=False):
+    allowed = ('name', 'pose') if charging else ('name', 'device', 'pose', 'actions')
+    value = require_mapping(value, label, allowed)
+    require_keys(value, label, ('name', 'pose'))
+    name = require_string(value['name'], f'{label}.name')
+    if not _NAME.fullmatch(name):
+        raise ValueError(f'{label}.name 只能包含字母、数字、下划线和短横线')
+    if name in seen:
+        raise ValueError(f'点位 name 重复: {name}')
+    seen.add(name)
+    pose = _pose(value['pose'], label)
+    if charging:
+        actions = ()
+        device = ''
+    else:
+        device = require_string(
+            value.get('device', ''), f'{label}.device', nonempty=False)
+        if 'actions' not in value:
+            actions = _ACTIONS
+        else:
+            raw_actions = value['actions']
+            if not isinstance(raw_actions, list):
+                raise ValueError(f'{label}.actions 必须是列表，不能是 null')
+            if any(item not in _ACTIONS for item in raw_actions):
+                raise ValueError(f'{label}.actions 含未知 action')
+            if len(set(raw_actions)) != len(raw_actions):
+                raise ValueError(f'{label}.actions 不允许重复')
+            actions = tuple(item for item in _ACTIONS if item in raw_actions)
+    return Waypoint(name=name, device=device, **pose, actions=actions)
+
+
+def _retry(raw):
+    defaults = RetryPolicy()
+    raw = require_mapping(raw, 'policy.retry', _names(RetryPolicy))
+    return RetryPolicy(
+        max_retries=require_int(
+            raw.get('max_retries', defaults.max_retries), 'policy.retry.max_retries'),
+        server_wait_timeout_s=require_number(
+            raw.get('server_wait_timeout_s', defaults.server_wait_timeout_s),
+            'policy.retry.server_wait_timeout_s', positive=True),
+        navigation_timeout_s=require_number(
+            raw.get('navigation_timeout_s', defaults.navigation_timeout_s),
+            'policy.retry.navigation_timeout_s', positive=True),
+    )
+
+
+def _capture(raw):
+    defaults = CapturePolicy()
+    raw = require_mapping(raw, 'policy.capture', _names(CapturePolicy))
+    values = {}
+    positive = ('settle_timeout_s', 'image_timeout_s', 'exposure_gain_min',
+                'exposure_gain_max', 'exposure_gain_step')
+    nonnegative = ('stable_linear_speed_mps', 'stable_angular_speed_rps')
+    for key in positive:
+        values[key] = require_number(
+            raw.get(key, getattr(defaults, key)), f'policy.capture.{key}', positive=True)
+    for key in nonnegative:
+        values[key] = require_number(
+            raw.get(key, getattr(defaults, key)), f'policy.capture.{key}', minimum=0.0)
+    conditions = raw.get('conditions', list(defaults.conditions))
+    if not isinstance(conditions, list) or not conditions:
+        raise ValueError('policy.capture.conditions 必须是非空列表')
+    if any(item not in _CONDITIONS for item in conditions):
+        raise ValueError('policy.capture.conditions 含未知 condition')
+    if len(set(conditions)) != len(conditions):
+        raise ValueError('policy.capture.conditions 不允许重复')
+    values['conditions'] = tuple(item for item in _CONDITIONS if item in conditions)
+    values['illumination_min'] = require_number(
+        raw.get('illumination_min', defaults.illumination_min),
+        'policy.capture.illumination_min', minimum=0.0)
+    values['illumination_max'] = require_number(
+        raw.get('illumination_max', defaults.illumination_max),
+        'policy.capture.illumination_max')
+    if values['illumination_min'] >= values['illumination_max']:
+        raise ValueError('illumination_min 必须小于 illumination_max')
+    if values['exposure_gain_min'] > values['exposure_gain_max']:
+        raise ValueError('exposure_gain_min 不能大于 exposure_gain_max')
+    return CapturePolicy(**values)
+
+
+def _charging(raw):
+    defaults = ChargingPolicy()
+    raw = require_mapping(raw, 'policy.charging', _names(ChargingPolicy))
+    return ChargingPolicy(
+        duration_s=require_number(
+            raw.get('duration_s', defaults.duration_s),
+            'policy.charging.duration_s', positive=True),
+        initial_percent=_percent(
+            raw.get('initial_percent', defaults.initial_percent),
+            'policy.charging.initial_percent'),
+    )
+
+
+def _low_battery(raw, waypoints, charging_point):
+    if raw is None:
+        return None
+    raw = require_mapping(raw, 'policy.low_battery', _names(LowBatteryPolicy))
+    require_keys(raw, 'policy.low_battery', _names(LowBatteryPolicy))
+    after = require_string(
+        raw['after_waypoint'], 'policy.low_battery.after_waypoint')
+    names = tuple(item.name for item in waypoints)
+    if after not in names:
+        raise ValueError('policy.low_battery.after_waypoint 不在 waypoints 中')
+    if after == names[-1]:
+        raise ValueError('policy.low_battery.after_waypoint 不能是最后一个点')
+    battery = _percent(
+        raw['battery_percent'], 'policy.low_battery.battery_percent')
+    threshold = _percent(
+        raw['threshold_percent'], 'policy.low_battery.threshold_percent')
+    if battery >= threshold:
+        raise ValueError('battery_percent 必须小于 threshold_percent')
+    if charging_point is None:
+        raise ValueError('配置 low_battery 必须提供 charging_point')
+    return LowBatteryPolicy(after, battery, threshold)
+
+
+def _parse_task(raw):
+    require_mapping(raw, 'task', _names(TaskConfig))
+    require_keys(raw, 'task', ('name', 'frame_id', 'waypoints'))
+    raw_waypoints = raw['waypoints']
+    if not isinstance(raw_waypoints, list) or not raw_waypoints:
+        raise ValueError('waypoints 必须是非空列表')
+    seen = set()
+    waypoints = tuple(
+        _waypoint(item, f'waypoints[{index}]', seen)
+        for index, item in enumerate(raw_waypoints)
+    )
+    charging_point = (
+        _waypoint(raw['charging_point'], 'charging_point', seen, charging=True)
+        if 'charging_point' in raw else None)
+    policy = require_mapping(
+        raw.get('policy', {}), 'policy', _names(Policy))
+    low_battery = _low_battery(
+        policy.get('low_battery'), waypoints, charging_point)
+    return TaskConfig(
+        name=require_string(raw['name'], 'task.name'),
+        frame_id=require_string(raw['frame_id'], 'task.frame_id'),
+        waypoints=waypoints,
+        charging_point=charging_point,
+        policy=Policy(
+            retry=_retry(policy.get('retry', {})),
+            capture=_capture(policy.get('capture', {})),
+            charging=_charging(policy.get('charging', {})),
+            low_battery=low_battery,
+        ),
+    )
+
+
+def load_task_config(path):
+    try:
+        return _parse_task(read_yaml(path, 'task.yaml '))
+    except ValueError as exc:
+        raise TaskConfigError(str(exc)) from exc
+
+
+def _validate_static_fields(entry, label):
+    static = {key: value for key, value in entry.items() if key != 'ranges'}
+    for key, value in static.items():
+        if not isinstance(key, str) or not key:
+            raise ValueError(f'{label} 静态字段名必须是非空字符串')
+        if key in ('simulated', 'ranges'):
+            raise ValueError(f'{label}.{key} 是保留字段，不能冲突')
+        if key == 'illumination_lux':
+            require_number(value, f'{label}.illumination_lux')
+            continue
+        try:
+            json.dumps(value, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'{label}.{key} 必须是 JSON 标量') from exc
+        if isinstance(value, (dict, list, tuple)):
+            raise ValueError(f'{label}.{key} 必须是 JSON 标量')
+    return static
+
+
+def _validate_ranges(value, static, label):
+    value = require_mapping(value, f'{label}.ranges', None)
+    validated = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not key or key in ('simulated', 'ranges'):
+            raise ValueError(f'{label}.ranges 含非法或保留字段名')
+        if key in static:
+            raise ValueError(f'{label}.{key} 静态字段与 ranges 冲突')
+        item = require_mapping(item, f'{label}.ranges.{key}', ('min', 'max', 'digits'))
+        require_keys(item, f'{label}.ranges.{key}', ('min', 'max', 'digits'))
+        minimum = require_number(item['min'], f'{label}.ranges.{key}.min')
+        maximum = require_number(item['max'], f'{label}.ranges.{key}.max')
+        if minimum > maximum:
+            raise ValueError(f'{label}.ranges.{key}.min 不能大于 max')
+        digits = require_int(item['digits'], f'{label}.ranges.{key}.digits')
+        validated[key] = {'min': minimum, 'max': maximum, 'digits': digits}
+    return validated
+
+
+def load_measurements(path, task, provider):
+    try:
+        if provider not in ('table', 'synthetic'):
+            raise ValueError(f'measurements 文件不支持 provider={provider}')
+        raw = read_yaml(path, 'measurements.yaml ')
+        missing = [item.name for item in task.waypoints if item.name not in raw]
+        if missing:
+            raise ValueError(f'measurements.yaml 必须覆盖全部点位，缺少: {missing}')
+        result = {}
+        for name, item in raw.items():
+            label = f'measurements.{name}'
+            item = require_mapping(item, label, None)
+            static = _validate_static_fields(item, label)
+            if provider == 'table' and 'ranges' in item:
+                raise ValueError(f'{label}.ranges 仅 synthetic provider 可用')
+            result[name] = dict(item)
+            if 'illumination_lux' in result[name]:
+                result[name]['illumination_lux'] = float(item['illumination_lux'])
+            if provider == 'synthetic':
+                result[name]['ranges'] = _validate_ranges(
+                    item.get('ranges', {}), static, label)
+        return result
+    except ValueError as exc:
+        raise TaskConfigError(str(exc)) from exc

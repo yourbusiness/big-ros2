@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>big_ros2_navigation</name>
+  <version>0.0.0</version>
+  <description>Generic Nav2 parameter generation and navigation launch.</description>
+  <maintainer email="976587939@qq.com">marcuswang</maintainer>
+  <license>Apache-2.0</license>
+
+  <depend>big_ros2_core</depend>
+  <depend>launch</depend>
+  <depend>launch_ros</depend>
+  <depend>ament_index_python</depend>
+  <depend>python3-yaml</depend>
+  <depend>nav2_bringup</depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

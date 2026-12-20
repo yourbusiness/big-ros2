@@ -1,0 +1,187 @@
+"""Real PatrolClient wiring over a fake Nav2 action server and fake sensors."""
+import json
+from pathlib import Path
+import sys
+import threading
+
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.signals import SignalHandlerOptions
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_robot import (  # noqa: E402
+    FakeWorld, PNG_SIGNATURE, copy_site_with_task,
+)
+from big_ros2_core.adapters import RobotAdapterSpec  # noqa: E402
+from big_ros2_core.site_config import load_site_and_profile  # noqa: E402
+from big_ros2_patrol.node import PatrolClient  # noqa: E402
+
+FAKE_POSE = (1.25, -0.5, 1.5707963)
+GENERIC_ADAPTER = RobotAdapterSpec(
+    id='generic_adapter', mode='sim',
+    launch_package='generic_adapter', launch_file='adapter.launch.py',
+    supports_world=True, supports_headless=True)
+
+
+@pytest.fixture(autouse=True)
+def generic_adapter(monkeypatch):
+    monkeypatch.setattr(
+        'big_ros2_core.site_config.resolve_adapter',
+        lambda _: GENERIC_ADAPTER)
+
+
+@pytest.fixture(scope='module')
+def world():
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    fake_world = FakeWorld()
+    fake_world.start()
+    yield fake_world
+    fake_world.close()
+    rclpy.try_shutdown()
+
+
+def test_payload_config_failure_creates_no_result_directory(
+        world, tmp_path, monkeypatch):
+    from big_ros2_core.errors import ConfigError
+
+    output_root = tmp_path / 'out'
+    monkeypatch.setenv('BIG_ROS2_OUTPUT_ROOT', str(output_root))
+    site_path = copy_site_with_task(
+        tmp_path,
+        [('pt_01', 8.5, 2.15, ('capture',)),
+         ('pt_02', 8.0, 2.15, ('capture',))],
+        low_battery=True)
+    site = load_site_and_profile(site_path)
+    site.measurements.unlink()
+    with pytest.raises(ConfigError):
+        PatrolClient(site)
+    assert not output_root.exists()
+
+
+def test_full_success_with_recharge_capture_and_reports(world, tmp_path, monkeypatch):
+    monkeypatch.setenv('BIG_ROS2_OUTPUT_ROOT', str(tmp_path / 'out'))
+    world.sensors.pose = FAKE_POSE
+    site_path = copy_site_with_task(
+        tmp_path,
+        [('pt_01', 8.5, 2.15, ('check_conditions', 'capture')),
+         ('pt_02', 8.0, 2.15, ('capture',))],
+        low_battery=True)
+    site = load_site_and_profile(site_path)
+    client = PatrolClient(site)
+    executor = SingleThreadedExecutor()
+    executor.add_node(client)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    try:
+        status = client.run_mission()
+    finally:
+        client.request_stop()
+        executor.shutdown(timeout_sec=5.0)
+        thread.join(timeout=5.0)
+        client.destroy_node()
+
+    assert status == 'succeeded'
+    summary = json.loads(
+        (client.reporter.run_dir / 'summary.json').read_text(encoding='utf-8'))
+    assert summary['site'] == 'test_site'
+    assert summary['task'] == 'test_patrol'
+    assert summary['counts'] == {'total': 2, 'succeeded': 2, 'skipped': 0}
+    assert summary['charging']['status'] == 'charged'
+    assert summary['recharge']['status'] == 'charged'
+    assert summary['recharge']['simulated'] is True
+    for point in summary['points']:
+        assert point['status'] == 'succeeded'
+        assert point['photo'] == f"images/{point['name']}.png"
+        assert point['measurements']['simulated'] is True
+        pose = point['actual_pose']
+        assert pose['frame_id'] == 'map'
+        assert pose['x'] == pytest.approx(FAKE_POSE[0])
+        assert pose['y'] == pytest.approx(FAKE_POSE[1])
+        image = client.reporter.run_dir / point['photo']
+        assert image.read_bytes()[:8] == PNG_SIGNATURE
+    events = [
+        json.loads(line) for line in
+        client.reporter.records_path.read_text(encoding='utf-8').splitlines()
+    ]
+    names = [event['event'] for event in events]
+    assert names.count('photo_saved') == 2
+    assert names.index('battery_low') < names.index('recharge_succeeded')
+    assert names.index('recharge_succeeded') < names.index('resume_started')
+    progress = json.loads(
+        (client.reporter.run_dir / 'progress.json').read_text(encoding='utf-8'))
+    assert progress['phase'] == 'resumed'
+    assert progress['remaining'] == ['pt_02']
+
+
+def run_client(world, site_path, monkeypatch, tmp_path):
+    mprev = tmp_path / 'out'
+    monkeypatch.setenv('BIG_ROS2_OUTPUT_ROOT', str(mprev))
+    site = load_site_and_profile(site_path)
+    client = PatrolClient(site)
+    executor = SingleThreadedExecutor()
+    executor.add_node(client)
+    thread = threading.Thread(target=executor.spin, daemon=True)
+    thread.start()
+    try:
+        status = client.run_mission()
+    finally:
+        client.request_stop()
+        executor.shutdown(timeout_sec=5.0)
+        thread.join(timeout=5.0)
+        client.destroy_node()
+    summary = json.loads(
+        (client.reporter.run_dir / 'summary.json').read_text(encoding='utf-8'))
+    events = [
+        json.loads(line) for line in
+        client.reporter.records_path.read_text(encoding='utf-8').splitlines()
+    ]
+    return status, summary, [event['event'] for event in events]
+
+
+def test_task_action_variants_run_without_code_changes(world, tmp_path, monkeypatch):
+    import yaml
+    world.sensors.pose = FAKE_POSE
+    site_path = copy_site_with_task(
+        tmp_path,
+        [('pt_visit', 8.5, 2.15, ()),
+         ('pt_check', 8.0, 2.15, ('check_conditions',)),
+         ('pt_cap', 7.5, 2.15, ('capture',))],
+        low_battery=True)
+    status, summary, names = run_client(
+        world, site_path, monkeypatch, tmp_path)
+    assert status == 'succeeded'
+    assert summary['counts'] == {'total': 3, 'succeeded': 3, 'skipped': 0}
+    assert names.count('point_visited') == 1
+    assert names.count('conditions_passed') == 1
+    assert names.count('photo_saved') == 1
+    assert summary['points'][0]['photo'] is None
+    assert summary['points'][1]['photo'] is None
+    assert summary['points'][2]['photo'] == 'images/pt_cap.png'
+
+
+def test_second_site_with_none_battery_runs_without_code_changes(
+        world, tmp_path, monkeypatch):
+    import shutil
+    import yaml
+    world.sensors.pose = FAKE_POSE
+    site_path = copy_site_with_task(
+        tmp_path, [('pt_only', 8.5, 2.15, ('capture',))], low_battery=False)
+    site_dir = site_path.parent
+    profile = yaml.safe_load(
+        (site_dir / 'profile.yaml').read_text(encoding='utf-8'))
+    profile['runtime']['providers']['battery'] = 'none'
+    profile['runtime']['providers']['measurements'] = 'none'
+    (site_dir / 'profile.yaml').write_text(
+        yaml.safe_dump(profile, sort_keys=False), encoding='utf-8')
+    raw = yaml.safe_load(site_path.read_text(encoding='utf-8'))
+    raw['robot_profile'] = 'profile.yaml'
+    raw.pop('measurements', None)
+    site_path.write_text(
+        yaml.safe_dump(raw, sort_keys=False), encoding='utf-8')
+    status, summary, names = run_client(
+        world, site_path, monkeypatch, site_path.parent.parent)
+    assert status == 'succeeded'
+    assert summary['counts'] == {'total': 1, 'succeeded': 1, 'skipped': 0}
+    assert 'photo_saved' in names
+    assert 'battery_low' not in names

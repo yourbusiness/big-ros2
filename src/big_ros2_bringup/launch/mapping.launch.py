@@ -1,0 +1,111 @@
+"""Generic mapping scenario: site adapter, SLAM, preflight, and optional RViz."""
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    LogInfo,
+    RegisterEventHandler,
+)
+from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch_ros.actions import Node
+
+from big_ros2_core.adapters import resolve_adapter
+from big_ros2_core.dock_pose import launch_value
+from big_ros2_core.site_config import load_site_and_profile
+
+
+def adapter_arguments(site, spec):
+    """Ordered arguments: standard site/profile values have the final say."""
+    args = list(site.adapter_args.items())
+    args.extend([
+        ('use_sim_time', LaunchConfiguration('use_sim_time')),
+        ('x_pose', launch_value(site.dock.x)),
+        ('y_pose', launch_value(site.dock.y)),
+        ('yaw', launch_value(site.dock.yaw)),
+    ])
+    if spec.supports_world:
+        args.append(('world', str(site.world)))
+    if spec.supports_headless:
+        args.append(('headless', LaunchConfiguration('headless')))
+    return args
+
+
+def rviz_after_preflight(event, context, site):
+    """Start RViz only after successful preflight and when a config exists."""
+    if event.returncode != 0:
+        return [LogInfo(msg='mapping preflight failed; RViz not started')]
+    if site.rviz.mapping is None:
+        return [LogInfo(msg='site has no mapping RViz file; RViz not started')]
+    return [Node(
+        package='rviz2',
+        executable='rviz2',
+        output='screen',
+        arguments=['-d', str(site.rviz.mapping)],
+        parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration('use_rviz'), "'.lower() == 'true'"])),
+    )]
+
+
+def generate_launch_description():
+    site = load_site_and_profile()
+    site.profile.require('mapping')
+    spec = resolve_adapter(site.profile.runtime.adapter)
+
+    adapter_path = os.path.join(
+        get_package_share_directory(spec.launch_package), 'launch', spec.launch_file)
+    adapter = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(adapter_path),
+        launch_arguments=adapter_arguments(site, spec),
+    )
+
+    mapping_dir = get_package_share_directory('big_ros2_mapping')
+    slam = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(mapping_dir, 'launch', 'slam.launch.py')),
+        launch_arguments=[
+            ('slam_params_file', str(site.slam_params)),
+            ('use_sim_time', LaunchConfiguration('use_sim_time')),
+        ],
+    )
+    preflight = Node(
+        package='big_ros2_ros',
+        executable='preflight',
+        output='screen',
+        arguments=[
+            '--site', str(site.site_path),
+            '--check-set', 'mapping',
+            '--timeout', LaunchConfiguration('check_timeout'),
+        ],
+    )
+    rviz_gate = RegisterEventHandler(OnProcessExit(
+        target_action=preflight,
+        on_exit=lambda event, context: rviz_after_preflight(
+            event, context, site),
+    ))
+
+    return LaunchDescription([
+        DeclareLaunchArgument(
+            'headless', default_value='true',
+            description='Request headless operation from adapters that support it'),
+        DeclareLaunchArgument(
+            'use_rviz', default_value='true',
+            description='Start mapping RViz after successful preflight'),
+        DeclareLaunchArgument(
+            'use_sim_time',
+            default_value='true' if site.profile.use_sim_time else 'false',
+            description='Clock mode defaults to the selected robot profile'),
+        DeclareLaunchArgument(
+            'check_timeout', default_value='90.0',
+            description='Maximum mapping preflight wait in seconds'),
+        adapter,
+        slam,
+        preflight,
+        rviz_gate,
+    ])

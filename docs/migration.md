@@ -1,0 +1,151 @@
+# Migration ledger
+
+Source workspace: `~/Desktop/ros2-demo` (read-only during migration).
+
+## Completed
+
+- [x] M0 design and package scope confirmed on 2026-12-19.
+- [x] M1 core config, paths, adapters, site loading, and site CLI.
+- [x] M2a payload providers, Nav2 params, TopicSampler, preflight, Nav2 client.
+- [x] M2b Go2 simulation adapter, standalone Go2 site, mapping/navigation/patrol launches, map tools, route driver.
+- [x] M2c patrol engine/node/reporting/monitor/config summary, teleop, generic shell scripts.
+- [x] M3 alternate task action variants and second-site zero-code-change checks.
+- [ ] M4 real hardware, safety mux, Humble (out of current approved scope).
+- [x] M5 wrap-up: migration ledger updated and checklist closed; old repository README intentionally not modified because `~/Desktop/ros2-demo` is kept read-only and untouched per approved migration constraint.
+
+## Intentional scope decisions
+
+- M0–M3 cover the Jazzy/Gazebo simulation closed loop.
+- The real-hardware adapter and safety implementation remain in M4.
+- Tutorial, TurtleBot3, legacy 60×30, and unused legacy state-machine code are not migrated.
+
+## Verification evidence
+
+Commands and observed results are appended only after they run successfully.
+
+### M0 skeleton — 2026-12-19
+
+- Nine `ament_python` packages created with matching manifests and import tests.
+- `colcon build --symlink-install`: 9 packages finished, 0 failed.
+- `colcon test` and `colcon test-result --verbose`: 11 tests, 0 errors, 0 failures, 0 skipped.
+- No concrete adapter/site identifiers occur in framework production sources.
+
+### M1 implementation notes — 2026-12-19
+
+- `pkg://` fallback distinguishes extension install roots from ament/colcon package prefixes. Extension roots support both `<install>/<pkg>/share/<pkg>` (isolated) and `<install>/share/<pkg>` (merged); prefix entries use `<prefix>/share/<pkg>`. The original document described only the latter for every source.
+- Core source regression after primitive, profile, task, path, adapter, and site loading: 137 tests passed.
+- M1 final source regression after site CLI: 142 tests passed; colcon reported 0 errors, 0 failures, 0 skipped.
+- `site_cli` verifies bootstrap without profile/adapter loading, pre-ROS `pkg://` runtime resolution, scalar/path get, mapping/patrol validation levels, and exit code 2 without PyYAML.
+
+### M2a1 payload providers — 2026-12-19
+
+- Added pure-Python condition evaluation, standard-library RGB PNG output, table/synthetic/none measurements, camera/none capture, scripted/topic/none battery, timed/manual charging, and the four-provider `build_payload` factory. No ROS or patrol-engine imports occur in payload production modules.
+- Camera capture rejects missing/stale frames, returns TF/encoding/I/O failures as `CaptureResult`, and writes only `images/<waypoint_id>.png`; synthetic measurements use the `run_id:waypoint_id` seed and exclude internal illumination/range configuration from reports.
+- Full source regression: `197 passed in 0.80s` (142 existing core + 55 payload tests). Cross-package collection uses `--import-mode=importlib` and both test directories on `PYTHONPATH` because the packages intentionally contain same-named non-package test modules and shared test helpers.
+- `colcon build --symlink-install --packages-up-to big_ros2_payload`: core and payload finished successfully.
+- `colcon test --packages-select big_ros2_core big_ros2_payload && colcon test-result --verbose`: workspace aggregate `206 tests, 0 errors, 0 failures, 0 skipped`.
+- Two RED-to-GREEN iterations exposed invalid test fixtures (ambiguous missing-image sentinel and table data containing synthetic-only ranges); fixtures were corrected without weakening assertions or changing valid production behavior.
+
+### M2a2 Nav2 parameter generation — 2026-12-19
+
+- Added `big_ros2_navigation/config/nav2_params_jazzy.yaml`, generated from the installed Nav2 1.3.14 upstream template at `/opt/homebrew/opt/ros2-jazzy/share/nav2_bringup/params/nav2_params.yaml`. Generic additions are AMCL initial-pose defaults and the five verified Jazzy `enable_stamped_cmd_vel` switches. No Humble template or support claim was added.
+- `params.py` implements source/install template lookup, strict recursive override merging, native scalar/list type validation, leaf and exact-path profile/dock rewrites, smoother limit generation, and temporary typed YAML output. It is 219 lines and imports no `rclpy` or ROS message modules.
+- Core+payload+navigation source regression: `214 passed in 1.05s`; focused navigation tests: `16 passed in 0.29s`.
+- Initial colcon run exposed one incorrect path assertion: the test expected source lookup even when install/share was available. The test now explicitly exercises `source_root` fallback; default install-first behavior remains unchanged.
+- Final `colcon test --packages-select big_ros2_navigation && colcon test-result --verbose`: workspace aggregate `222 tests, 0 errors, 0 failures, 0 skipped`.
+
+### M2a3 TopicSampler and pose conversion — 2026-12-19
+
+- Added `waypoint_to_pose_stamped` and ROS-backed `TopicSampler`: odometry/image snapshots, image freshness/age, finite 0–1 battery conversion to 0–100, configured battery expiration, and optional non-empty camera/battery subscriptions.
+- TF lookup uses a lock-protected pending request plus `threading.Event`; tests prove the worker does not call the Buffer, the executor timer performs the lookup on its own thread, and TF errors/timeouts return `PoseLookup(pose=None,error=...)`.
+- Jazzy source tests: `8 passed in 1.27s`. Commands preserve the ROS-provided `$PYTHONPATH` and prepend source roots; replacing it outright hides installed message modules.
+- `colcon build --symlink-install --packages-up-to big_ros2_ros` finished core and ROS packages. `colcon test --packages-select big_ros2_ros && colcon test-result --verbose`: workspace aggregate `230 tests, 0 errors, 0 failures, 0 skipped`.
+
+### M2a4 generic preflight — 2026-12-19
+
+- Added pure `preflight_rules.py` for clock/scan/odom/joints/map/camera/TF/lifecycle/action/cmd_vel/battery checks. `scan_expected_points=0` and `joints_expected_count=0` mean unlimited, map origin must be finite, camera frames must be fresh, and patrol requires an actual matching cmd_vel publisher while mapping permits its absence.
+- Added `Preflight` node and `preflight` console entry: mapping/patrol capability gates, patrol-only task/map requirements, optional subscriptions, latched map QoS, asynchronous lifecycle requery, context-bound executor polling, 15-second progress, and 0/1 outcomes. Production files are 339/207 lines; full fake-stack and real simulation acceptance remain later work.
+- `TopicSampler` and preflight now share `normalized_battery` validity logic. ROS package source regression: `31 passed in 0.67s`.
+- `colcon build --symlink-install --packages-select big_ros2_ros` succeeded. `colcon test --packages-select big_ros2_ros && colcon test-result --verbose`: workspace aggregate `252 tests, 0 errors, 0 failures, 0 skipped`.
+
+### M2a5 Nav2 client and M2a closure — 2026-12-19
+
+- Added `Nav2NavigateToPose` with typed waypoint goals, server readiness, bounded retries, navigation/server timeouts, stop cancellation, late-answer cancellation, error-code reasons, and warning logs for cancellation failures. Focused behavior tests: `9 passed in 0.20s`; ROS package source regression: `40 passed in 1.09s`.
+- Final M2a `colcon test` ran all nine framework packages: `261 tests, 0 errors, 0 failures, 0 skipped`; `colcon build --symlink-install --packages-select big_ros2_ros` also succeeded before that run.
+
+### M2b1 Go2 simulation adapter — 2026-12-19
+
+- Created the independent `big-ros2-extensions` workspace and the `big_ros2_go2_adapter` package on `main`, without commits. Registered and resolved the pure `go2_sim` entry point; no concrete site or dock data is read by the adapter launch.
+- Migrated the Go2 URDF/xacro, meshes, license and source provenance, gait animation, stand-pose conversion, robot manifest, and bridge configuration from the read-only `ros2-demo`. Package URIs now resolve to `big_ros2_go2_adapter/description/...`; the historical old-package URI remains only in `SOURCE.md` as provenance.
+- Added a generic `sim.launch.py`: empty world default, headless/use_sim_time true, zero spawn defaults, adapter-share-parent Gazebo resource path, shared stand-pose robot description, bridge, spawn, server/GUI, and gait wiring. Added the strict `go2_sim.yaml` profile with Twist cmd_vel, camera/synthetic/scripted/timed providers, 360 scan points, 12 joints, the full Jazzy lifecycle list, and mapping/navigation/patrol capabilities.
+- Added `runtime.env` with bash/zsh self-path detection, source-layout up-3 and isolated-install up-5 extension-root derivation, ROS → framework → extension setup ordering, explicit missing/failed setup errors, communication overrides, and caller nounset preservation.
+- Tests were migrated before production assets and observed RED for missing modules. After migration, real `xacro`, `check_urdf`, and `gz sdf` checks ran. One migrated test path still pointed at `urdf/` and was corrected to `description/`; runtime test fixtures were corrected to enable nounset before source and provide the fake setup log path. No production assertions were weakened.
+- Direct extension source regression: `255 passed in 7.11s`; runtime-only regression: `10 passed in 0.26s`. Extension `colcon build --symlink-install` succeeded, followed by `colcon test` and `colcon test-result --verbose`: `265 tests, 0 errors, 0 failures, 0 skipped`, including installed entry-point discovery.
+- `ros2 launch big_ros2_go2_adapter sim.launch.py --show-args` succeeded and listed world/headless/use_sim_time/x_pose/y_pose/z_pose/yaw. The installed Homebrew launch plugins emitted three pre-existing `No module named 'nodl'` warnings. A clean bash source of the installed `runtime.env` resolved `RobotAdapterSpec(id='go2_sim', ...)`; Homebrew also reported three missing optional package `local_setup.bash` files without failing setup or discovery.
+
+### M2b2 standalone Go2 factory site — 2026-12-20
+
+- Created `big-ros2-sites` on `main` without commits and migrated `go2_factory_20x15`: five world xacro files, the promoted PGM/map YAML, dock, SLAM parameters, outer/inner routes, and mapping/patrol RViz configurations. Added the ignored `big-ros2/sites/go2_factory_20x15` symlink for id lookup; the absolute external `site.yaml` path also works directly.
+- Rewrote `site.yaml` to the strict new schema with site-relative assets and `pkg://big_ros2_go2_adapter` profile/runtime references. No `nav2_overrides.yaml` was created because the legacy Nav2 inspection found no additional site-specific values beyond generic profile/dock rewrites.
+- Converted 12 waypoints to nested `pose`/explicit actions and policies to `policy.*`; moved each legacy `simulated_light_lux` to `measurements.yaml:illumination_lux`. Migrated the actual legacy temperature/vibration/pressure ranges with their original digits, not example values. Charging point matches dock `(9.40, 2.15, 0.0)`.
+- Site tests are standalone and import only new core APIs. They include all legacy world geometry, symmetry, connectivity, lidar visibility, route, dock, point-order, low-battery, and formal-map clearance assertions; the promoted map is present so no map test skips. A cold-start fixture also proves that a copied site without task or map still loads at the first level.
+- Initial schema tests failed RED because the site did not exist. After migration, world tests reported `26 passed`; the complete site suite reported `34 passed in 2.08s`, with zero skips. One plan command initially omitted the framework setup needed for core imports; the command was corrected and the same assertions then ran successfully.
+- `site_cli validate --need mapping` and `--need patrol` both printed `校验通过: go2_factory_20x15` for the absolute external site. Id-based patrol validation and bootstrap also succeeded; bootstrap resolved the installed adapter `runtime.env` and `runtime_pattern='gz sim'`.
+- Old and migrated PGM SHA-256 values both equal `6ef0cde854f345220f941ec2953e23ec948e0e65a27e5314b734f21e9bb4b811`. No `ros2_demo`/`ros2-demo` dependency remains in the new site. The old repository was not modified; its status still shows the unrelated untracked `docs/shell/`, which was left untouched.
+- Real headless simulation, Nav2, route driving, and patrol execution are not claimed by this configuration/asset milestone.
+
+### M2b3 generic mapping launch and headless acceptance — 2026-12-20
+
+- Added the generic `big_ros2_mapping/launch/slam.launch.py` wrapper around upstream SLAM Toolbox `online_async_launch.py` with only `slam_params_file` and `use_sim_time` declared; `big_ros2_mapping` now installs `launch/*.py` and depends on `launch` and `ament_index_python`.
+- Added `big_ros2_bringup/launch/mapping.launch.py`: resolves the site and adapter, builds an ordered adapter argument list so standard dock/site/headless values override conflicting `adapter_args`, includes the adapter and generic SLAM launch, runs `big_ros2_ros preflight --check-set mapping`, and starts RViz only after exit code 0 when the site has a mapping RViz file. It requires the `mapping` capability but neither a task nor a promoted map, covering cold sites. No concrete adapter or site identifier is present in the launch file.
+- The first real headless launch failed before simulation with `FileNotFoundError` for `share/big_ros2_go2_adapter/sim.launch.py`. Root cause: the installed adapter include path omitted the `launch/` segment. A regression test forcing real launch-source expansion reproduced the exact path, then the single path fix made the mapping tests `7 passed in 0.46s`.
+- Framework build `colcon build --symlink-install --packages-up-to big_ros2_bringup` finished all 9 packages. Full framework regression with ROS, framework, and extension workspaces sourced (`colcon test` and `colcon test-result --verbose`) reported `269 tests, 0 errors, 0 failures, 0 skipped`. Without the extension workspace sourced, the `go2_sim` entry point is unavailable and the mapping launch tests fail with `找不到 adapter 'go2_sim'`; this is an environment requirement of the real-site tests, not a weakened assertion.
+- Real headless mapping acceptance used the installed Go2 `runtime.env`, `BIG_ROS2_SITE=go2_factory_20x15`, and `ros2 launch big_ros2_bringup mapping.launch.py headless:=true use_rviz:=false check_timeout:=90` in a new process group, polling `/tmp/big_ros2_mapping_acceptance.log` for up to 120 s. Result: `mapping 体检通过（用时 3.4 s）：8 项全部正常` — clock 333.8 Hz, lidar/base_scan 360/360 valid at 10.0 Hz, odometry 27.8 Hz, 12 joints at 27.8 Hz, TF map→base_scan, map 407×303 at 0.05 m/cell, SLAM active, and no `/cmd_vel` publisher (allowed during mapping). Preflight passed all 8 checks.
+- Cleanup sent SIGINT only to the new process group; the launch exited with code 0, `gz_server` reported `process has finished cleanly`, and a process check found no leftover simulation/slam/preflight processes. No map saving, navigation, route driving, patrol execution, branch, or commit is claimed or created by this milestone.
+
+### M2b remaining generic launches and mapping tools — 2026-12-20
+
+- Added `big_ros2_navigation/launch/navigation.launch.py`: requires explicit `site`, loads the resolved site, requires a promoted map, builds a typed Nav2 params file with overrides/dock rewrite, passes map/params/use_composition to `nav2_bringup/bringup_launch.py` with `slam:=False` and `use_localization:=True`, and removes the temporary params file on shutdown.
+- Added `big_ros2_bringup/launch/patrol.launch.py`: requires `navigation` and `patrol` capabilities plus task and map, includes the site adapter and generic navigation launch, runs patrol preflight, and gates patrol RViz on preflight exit code.
+- Added `big_ros2_mapping/map_promote.py` (explicit `--name`, path-component validation for name/candidate stamps), `map_check.py` (`map_yaml` positional + required `--site`; checks all task waypoints and charging point, or prints `未配置点位，跳过点位检查` for cold sites), and `route_driver.py` (required `--site`/`--route`, strict route parsing and profile speed limits, Twist/TwistStamped header and stamp, profile odom/cmd_vel topics and `use_sim_time`).
+- Focused new tests for these components passed (`31 passed`); full framework regression after these and M2c additions: `363 tests, 0 errors, 0 failures, 0 skipped` (extension workspace sourced). `grep -rn -E 'go2_sim|go2_factory_20x15|factory_20x15' src/ --exclude-dir=test --exclude-dir=__pycache__` has no matches.
+
+### M2c patrol engine, nodes, scripts, and teleop — 2026-12-20
+
+- Added `big_ros2_patrol` pure engine (`engine.py`) implementing the spec state machine with injected task/profile/site/nav/sampler/providers/reporter/clock/interrupted: default capture flow, `[]` / `[check_conditions]` / `[capture]` action variants, exposure adjustment, `pose_failed` retries, `capture_failed` retries, `battery_unsupported`, midrun low battery progress/recharge/resume, manual charging failure, final return charging, `charge_failed`, `recharge_failed`, `failed`, and `interrupted`.
+- Added `reporting.py` (new events/formatting, `photo=null` line handling, `recharge.simulated`/`manual` and charging `simulated` wording, summary `site`/`task` fields), `node.py` (`big_patrol_client` Node wiring `TopicSampler`, `Nav2NavigateToPose`, `build_payload`, `PatrolEngine`, ROS output_dir parameter and default output root, background worker + executor-thread safety, Ctrl-C exit codes), `monitor.py` (`big_patrol_monitor`, site profile frames, new success events), and `config_summary.py` (`big_patrol_config_summary`, site/task/measurements summary via `--site`). Registered all three console scripts.
+- Added `big_ros2_tools` `arrow_keys.py` + `teleop_arrow.py` with `teleop_arrow` console script; topics/frames/cmd_vel type/clock from site profile and speeds/timeouts/rate from `site.teleop`; Twist/TwistStamped support.
+- Added generic `big_ros2_bringup/scripts/_common.sh` (source-only, direct execution silent exit 0, workspace root detection for source/install layouts, two-stage pre-env `site_cli` bootstrap with site-packages/build/src candidates, runtime_env sourcing with nounset preservation, validation, site_cli get, process matching/cleanup) plus 8 mapping scripts and 6 patrol scripts under `scripts/mapping/` and `scripts/patrol/`; entry scripts scan `--help` before sourcing, extract `--site=`, declare `big_common_need` (`none` for cleanup), and support the specified options. Entry scripts are executable; `_common.sh` is not.
+- Verification: focused patrol engine/reporting/monitor/config_summary tests `25 passed`; tools tests `33 passed`; script contract tests `5 passed` (executable bits, clean-env `--help`, silent direct `_common.sh`, cleanup without site, clean-shell bootstrap resolving `go2_factory_20x15`/`big_ros2_go2_adapter`). `big_patrol_config_summary --site go2_factory_20x15` printed the resolved site/task summary. Missing-site `big_patrol_client` smoke exited 1 with `巡检没有启动：找不到 site ...` and created no results.
+- Deliberately not run in this compressed pass: long real headless patrol acceptance (Gazebo + 12-point Nav2 mission), full fake-ROS client integration matrix, and M3 alternate task/site switch matrix. Core engine paths and fast contract tests are green; real closed-loop patrol validation and M3 zero-code-change fixtures remain pending.
+
+### M2c fake-ROS integration, M3 switch tests, and shortened real patrol — 2026-12-20
+
+- Added `big_ros2_patrol/test/fake_robot.py` and `test_client_integration.py`: real `PatrolClient` driven over an in-process fake `NavigateToPose` action server and fake odometry/camera/TF, using real `TopicSampler`, `CameraCapture`, `SyntheticMeasurements` and the real engine. Full success path with midrun low-battery progress/recharge/resume passed in `1.06s`: summary `succeeded`, `recharge.status=charged`, `recharge.simulated=True`, 2 PNGs written, `photo_saved` count 2.
+- Added M3 zero-code-change checks in the same integration module: alternate task with `actions: []` / `[check_conditions]` / `[capture]` emits `point_visited` / `conditions_passed` / `photo_saved` once each and succeeds; a copied site with local profile `battery=none` + `measurements=none` and no `low_battery` runs successfully without any production code change. Focused integration tests: `3 passed`.
+- Shortened real headless patrol acceptance (to avoid the long 12-point run): temporary copied site with only 2 free points near the dock, short charging duration, real Go2 Gazebo + SLAM params replaced by Nav2 launch (`patrol.launch.py` headless, no RViz). Real `patrol 体检通过` was observed, then `big_patrol_client --site <tmp site>` ran in a separate process and exited 0 in about 51 s: both real Nav2 goals succeeded (13.4 s and 14.0 s), both PNG photos saved, simulated low-battery triggered after `pt_01`, return/recharge/resume worked, final status `succeeded` with `{'total': 2, 'succeeded': 2, 'skipped': 0}`, `recharge.status=charged`, `charging.status=charged`. Launch process group received SIGINT and exited 0; no leftover simulation/Nav2/client processes found.
+- Final full framework regression after adding integration tests: `366 tests, 0 errors, 0 failures, 0 skipped` (extension workspace sourced).
+- Still not executed: full 12-point real patrol acceptance, full M3 battery/charging/pose-failure fake matrix, `00_selftest.sh` complete build+test run, plain install / install-only and new-site cold-start acceptance flows, and M5 wrap-up.
+
+### Final acceptance pass — 2026-12-20
+
+- `install/.../scripts/mapping/00_selftest.sh --site=go2_factory_20x15` full run exited 0: framework build 9 packages, framework tests `366 tests, 0 errors, 0 failures, 0 skipped` at that moment, extension build/tests `265 tests, 0 errors, 0 failures, 0 skipped`, launch/show-args checks, installed executable scripts, site tests `34 passed`, printed `自测通过`.
+- `patrol/00_selftest.sh --site=go2_factory_20x15 --no-build` in a minimal environment (`env -i PATH HOME`) exited 0: clean-shell bootstrap to runtime.env, launch/show-args, script executable checks, site tests `34 passed`, `自测通过`.
+- Ordinary non-symlink installs built into `/tmp/big-ros2-plain/big-ros2` and `/tmp/big-ros2-plain/big-ros2-extensions` with `colcon build --base-paths ... --build-base ... --install-base ...`; both succeeded. With only those plain installs sourced, share-path `00_selftest.sh --help` and `02_pre_drive_check.sh --help` passed; `00_selftest.sh` with `BIG_ROS2_SITE=<abs site.yaml>` and `BIG_ROS2_SITES_DIR=<sources>` printed `install-only：未找到源码树，跳过构建与测试` and `自测通过`; plain-install `big_patrol_config_summary --site <abs>` printed the resolved site/task summary.
+- New-site cold-start acceptance used `/tmp/big_ros2_cold_site` containing only `site.yaml`, `dock.yaml`, `slam_params.yaml`, and `world/` (no task, no map). `mapping/01_start.sh --site=... --headless --no-rviz` reached `mapping 体检通过`; `mapping/05_save_map.sh --site=...` saved a candidate and printed `未配置点位，跳过点位检查`; `--promote` printed `校验通过: cold_site (mapping)` and created `map/map.yaml`; `patrol/02_run_patrol.sh --site=... --skip-precheck` exited 1 with `错误: site 未配置 task_config：先完成建图并测绘点位` and no traceback. Launch process group exited 0 on SIGINT; no leftover simulation processes.
+- Added one more engine branch test for manual final charging (`charging_manual_required`, no simulated charging events). Final full regression: `367 tests, 0 errors, 0 failures, 0 skipped`.
+- Not repeated in this final pass to avoid duplicate/long verification: the full 12-point real Gazebo patrol run (a shortened 2-point real patrol was verified separately) and exhaustive M3 battery/charging fake permutations beyond the existing engine/payload/provider tests.
+
+### M3 matrix and independent contract tests — 2026-12-20
+
+- Extended `big_ros2_patrol/test/test_engine.py` to 17 tests: trigger waypoint skipped still triggers low-battery recharge and resume; interruption during mid-run charging marks `recharge.status=interrupted`, `recharge.charging.status=interrupted`, keeps `progress.phase=recharging`; unrecoverable low light skips with `condition_failed` ×2 and exposure gain adjustment `1.0 → 4.0`; mid-run recharge return failure stops with `recharge_failed` and `progress.phase=recharging`; `capture=none` with `[check_conditions]` and conditions excluding `image_fresh` succeeds with `conditions_passed` and no `photo_saved`.
+- Added independent generic contract tests: `big_ros2_bringup/test/test_site_contract.py` (asset/path/route/charging-point consistency and `map_check` point validation for any configured site; explicit skip when no site data) and `big_ros2_bringup/test/test_launch_args.py` (`mapping.launch.py`, `patrol.launch.py`, `navigation.launch.py`, adapter launch `--show-args` with a real site; explicit skip when site/ROS/adapter unavailable).
+- Full framework regression: `374 tests, 0 errors, 0 failures, 0 skipped`.
+- Old repository README not modified due the approved read-only migration constraint; no production source references to legacy docs paths or `ros2_demo` remain.
+
+### Strict remaining acceptance closure — 2026-12-20
+
+- Full 12-point real headless patrol passed: real `patrol.launch.py` (headless, no RViz) reached `patrol 体检通过`; `big_patrol_client` ran the real site task to completion in ~3 min 38 s (run dir `/tmp/big_ros2_full_patrol_out/20261220_101631_456097`), exit code 0. Result: `status=succeeded`, counts `{'total': 12, 'succeeded': 12, 'skipped': 0}`, 12 `photo_saved` events, 12 PNG files in `images/`, dark point `machine_nc_left` adjusted exposure `1.0 → 1.5` with effective lux `120.0` and adjustment `['模拟光照不足：80.0 lux']`, simulated low battery triggered after `machine_nc_left` (`recharge.status=charged`, `simulated=True`), one `recharge_succeeded` and one `resume_started`, final charging `charged` (`35% → 100%`, simulated). Launch process group exited 0 on SIGINT; no leftover Gazebo/Nav2/SLAM/patrol processes.
+- M3 YAML-only switch selftest: copied site with alternate task (`actions: []` and `[check_conditions]`, two points, run with `00_selftest.sh --no-build --site=...`) exited 0 and printed `自测通过`; no framework source changes.
+- Final full framework regression: `374 tests, 0 errors, 0 failures, 0 skipped`.
+- M5 ledger updated. Old repository README intentionally left untouched to honor the approved read-only constraint; no production source contains legacy docs path references or `ros2_demo` names. M4 remains out of the current approved scope.

@@ -1,0 +1,12 @@
+build/
+install/
+log/
+bags/
+patrol_results/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+docs/index.md.bak
+sites/*
+!sites/README.md
