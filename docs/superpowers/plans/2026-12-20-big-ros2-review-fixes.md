@@ -744,14 +744,13 @@ import traceback
 
 ---
 
-### Task 7: 收口验证
+### Task 7: 收口验证（2026-12-20，最后一个修复 `aef83cb` 之后）
 
-- [ ] `colcon build --symlink-install`：0 错误
-- [ ] `colcon test`（不带 site）：0 failures，2 skipped（无 site 时契约测试显式跳过）
-- [ ] `colcon test`（`BIG_ROS2_SITE=现有站点`）：0 failures，0 skipped
-- [ ] `colcon test`（`BIG_ROS2_SITE=冷启动 site`）：0 failures（Task 3 之前是 2 failures）
-- [ ] 真实命令行：冷启动 site 上 `patrol.launch.py --show-args` 只报一行
-- [ ] `mapping/00_selftest.sh --site=<冷启动 site>` 打印“自测通过”
-- [ ] 无界面仿真：`route_driver` 行驶中里程计断流 → 停车；Ctrl-C → 机器人停住
-- [ ] site 34 个、适配包 265 个测试仍通过
-- [ ] `docs/migration.md` 追加本次验证证据；提交
+- [x] `colcon build --symlink-install`：框架 9 个包 0 失败（`00_selftest.sh` 第 2 步，两处工作空间都构建）
+- [x] `colcon test`：现有站点、冷启动 site 各 `427 tests, 0 errors, 0 failures, 0 skipped`（基线 409）；把环境里的扩展条目剔掉后，两个依赖真实适配器的契约测试显式 skip（`2 passed, 2 skipped`），bringup 其余 33 passed
+- [x] 真实命令行：冷启动 site 上 `patrol.launch.py --show-args` 退出码 1，输出一行 `错误: patrol.launch.py 无法启动：site 未配置 task_config：先完成建图并测绘点位`
+- [x] `mapping/00_selftest.sh`：冷启动 site 退出码 0、打印“自测通过”（修复前停在第 2 步“框架测试失败”）；现有站点退出码 0，框架 427 / 扩展 265 / site 34 passed；`patrol/00_selftest.sh --no-build` 在普通环境和 `env -i` 下都“自测通过”
+- [x] 无界面仿真（走项目脚本）：`01_start.sh --headless --no-rviz` 体检通过；`04_drive.sh auto` 在真实里程计（约 27.7 Hz）上跑 25 秒到第 4/19 段，没有误报“里程计中断”；SIGINT 后 0.8 秒退出，`/cmd_vel` 收到 5 条零速，`/odom` 实际速度由 0.251 m/s 变为 0.0000 m/s；launch 退出后没有残留进程
+- [x] 无界面 2 点巡检（临时 site 副本）：体检通过，`02_run_patrol.sh` 69 秒退出码 0，`succeeded`，2/2 点位成功，两张 640×480 PNG，`condition_failed / capture_failed / pose_failed / run_failed` 均为 0
+- [x] 普通安装（不带 `--symlink-install`，装到 `/tmp/big-ros2-plain`，安装树无符号链接、`PYTHONPATH` 不含 `build/`）：框架 427 / 扩展 265 全过；现有站点与冷启动 site 的 install-only 自测都“自测通过”；冷启动 site 上 launch 一行报错、退出码 1
+- [x] `docs/migration.md` 追加本次的行为变更、验证证据、对审查结论的更正，以及范围外的观察；提交

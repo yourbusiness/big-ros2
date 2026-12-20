@@ -12,6 +12,7 @@ Source workspace: `~/Desktop/ros2-demo` (read-only during migration).
 - [x] M3 alternate task action variants and second-site zero-code-change checks.
 - [ ] M4 real hardware, safety mux, Humble (out of current approved scope).
 - [x] M5 wrap-up: migration ledger updated and checklist closed; old repository README intentionally not modified because `~/Desktop/ros2-demo` is kept read-only and untouched per approved migration constraint.
+- [x] 2026-12-20 review fixes: the six issues found by the full review against `docs/index.md`, each fixed test-first with its own commit.
 
 ## Intentional scope decisions
 
@@ -149,3 +150,39 @@ Commands and observed results are appended only after they run successfully.
 - M3 YAML-only switch selftest: copied site with alternate task (`actions: []` and `[check_conditions]`, two points, run with `00_selftest.sh --no-build --site=...`) exited 0 and printed `自测通过`; no framework source changes.
 - Final full framework regression: `374 tests, 0 errors, 0 failures, 0 skipped`.
 - M5 ledger updated. Old repository README intentionally left untouched to honor the approved read-only constraint; no production source contains legacy docs path references or `ros2_demo` names. M4 remains out of the current approved scope.
+
+### Review fixes — 2026-12-20
+
+A full review against `docs/index.md` (framework, adapter, site) found six issues. Each was fixed test-first and committed separately on top of the baseline snapshot `81de6b2`; plan and per-task evidence: `docs/superpowers/plans/2026-12-20-big-ros2-review-fixes.md`. `ruff` and `mypy` are not installed on this host, so changed Python files were checked with `py_compile` plus the test suites.
+
+Intentional behavior changes (assertions updated accordingly):
+
+- `route_driver` no longer relies on rclpy's default signal handling. On SIGINT it publishes zero velocity and exits 1. It also restores Python's default SIGINT handler explicitly: a process started with SIGINT ignored (background job of a non-interactive shell, `nohup`) would otherwise ignore SIGINT completely.
+- `TopicSampler.linear_speed()` / `angular_speed()` return `None` once the last odometry message is older than `big_ros2_core.sampler.odom_stale_after_s(profile.sensors.odom_min_rate_hz)` (at least 1 s, or three minimum-rate periods); `motion_stable` then fails with “没有里程计”.
+- `route_driver` stops and exits 1 when odometry stops arriving while driving (measured on the node clock); `odom_timeout` remains the startup wait only.
+- `test_site_contract.py` and `test_launch_args.py` no longer fail for a site without a promoted map or without a task; map and point checks run only when that data exists.
+- `mapping.launch.py` and `patrol.launch.py` print one line to stderr and raise `SystemExit(1)` on `ConfigError` instead of letting it escape, which `ros2 launch` wrapped in a traceback. `navigation.launch.py` is unchanged.
+- `nav2_overrides.yaml`: string lists (plugins, critics, behavior plugins) may grow or shrink; numeric vectors keep their length; keys missing from the template are still added but print a warning to stderr.
+- The `run_failed` record carries a `traceback` field for uncaught engine exceptions, and the client logs it.
+
+Verification evidence (run after the last fix, `aef83cb`):
+
+- `colcon test` with the existing site: `427 tests, 0 errors, 0 failures, 0 skipped` (409 at baseline); the same with `BIG_ROS2_SITE` pointing at an unmapped site without a task. With the adapter genuinely unreachable the two real-adapter contract tests skip explicitly (`2 passed, 2 skipped`).
+- Every new test was watched failing before its fix. Two were re-checked by temporarily stashing the production change: the `TopicSampler` expiry (the patrol integration test then reported `succeeded` instead of `completed_with_skips`) and the launch exit code (the real `ros2 launch` output then contained a traceback).
+- Real `00_selftest.sh`: existing site — exit 0, framework `427 tests, 0 failures, 0 skipped`, extension `265 tests, 0 failures`, site tests `34 passed`; unmapped site without a task — exit 0 and “自测通过” (before the fix it stopped at step 2 with “框架测试失败”). `patrol/00_selftest.sh --no-build` passed in a normal shell and in an `env -i` shell.
+- Real command line: `route_driver` interrupted by SIGINT while commanding `z=-0.8` published five zero commands and exited 1 without a traceback (before: no stop command, `RCLError`). Odometry loss after 15 commands was followed by a stop command 1.10 s later (before: 71 more non-zero commands until the 300 s segment timeout).
+- Headless Gazebo through the project scripts: `01_start.sh --headless --no-rviz` passed preflight; `04_drive.sh auto` ran 25 s up to segment 4/19 on real odometry (~27.7 Hz) without a false “里程计中断”; SIGINT gave exit 1 in 0.8 s, five zero `/cmd_vel` messages, `/odom` speed 0.251 m/s before and 0.0000 m/s after; launch exit 0, no leftover processes.
+- Headless two-point patrol on a temporary site copy: `patrol 体检通过`, `02_run_patrol.sh` exit 0 in 69 s, `succeeded` with 2 of 2 points, two 640×480 PNGs, simulated low-battery recharge and resume; zero `condition_failed`, `capture_failed`, `pose_failed`, `run_failed`.
+- Plain installs rebuilt into `/tmp/big-ros2-plain` (no symlinks to `src/`, no `build/` on `PYTHONPATH`): framework `427 tests, 0 failures, 0 skipped`, extension `265 tests, 0 failures`; install-only `00_selftest.sh` printed “install-only … 跳过构建与测试” and “自测通过” for the existing site (mapping and patrol) and for the unmapped site; the plain-installed `patrol.launch.py` rejects the unmapped site with the one-line message and exit code 1.
+
+Corrections to the review notes:
+
+- `navigation.launch.py` loads inside an `OpaqueFunction`, and `ros2 launch` already reports that as one line. Measured with an invalid `nav2_overrides.yaml`: exit 1 after 0.5 s, no leftover processes.
+- In an isolated `OpaqueFunction` experiment a plain exception left an already started child (`sleep 30`) behind, while `SystemExit(1)` did not; the first reading of that experiment was the other way round. Navigation parameter generation runs ahead of adapter process start either way.
+
+Side effects and observations outside the six fixes (not changed):
+
+- Running pytest directly in the adapter source tree wrote `launch/__pycache__/sim.launch.cpython-311.pyc`. The adapter `setup.py` collects `launch/` with `rglob('*')`, so the next `colcon build --symlink-install` failed with `File exists`. The stray cache was removed; `colcon test` itself sets `PYTHONDONTWRITEBYTECODE`. The framework packages use `glob('launch/*.py')` and are not affected.
+- Adapter `gait_anim.py` can print a `KeyboardInterrupt` traceback from `destroy_node()` in its `finally` block when the launch is interrupted (seen once in the patrol run's shutdown, not in the mapping runs).
+- `preflight.py` and `scan_health.py` use `SignalHandlerOptions.NO` without restoring the default SIGINT handler; started with SIGINT ignored they cannot be interrupted by SIGINT. Both are time-bounded and command no motion.
+- After `00_selftest.sh` builds the framework with `runtime.env` sourced, the framework `install/setup.bash` chain also pulls in the extension install, so the adapter is found even when only the framework is sourced.
