@@ -1,6 +1,6 @@
 # big-ros2 实施方案
 
-> 2026-12-17 初稿；2026-12-18 评审修订（分级加载、脚本引导规则、site 仓库归属、`Sampler` 电量接口等，条目见第 12 节）；2026-12-18 二次复核修订（建包命令、普通安装 site 解析、`Sampler.lookup_pose` 线程契约、zsh 下 runtime.env、配置校验补全、Nav2 distro 分表等，条目见第 12 节）
+> 2026-12-17 初稿；2026-12-18 评审修订（分级加载、脚本引导规则、site 仓库归属、`Sampler` 电量接口等，条目见第 12 节）；2026-12-18 二次复核修订（建包命令、普通安装 site 解析、`Sampler.lookup_pose` 线程契约、zsh 下 runtime.env、配置校验补全、Nav2 distro 分表等，条目见第 12 节）；2026-12-20 结构复核修订（依赖表、文件清单、时间戳与 `battery.simulated`、进程模式与 bash 3.2 等，详见 docs/migration.md 的 “Structure review fixes — 2026-12-20”）；2026-12-21 文档与代码再次对齐（launch 参数、参数改写签名、测试清单、目录树）
 > 本文是施工图：框架内只出现抽象概念（robot / adapter / provider / site / task / map / capability），
 > 具体机器人、地图、场景、点位、模拟数据全部由配置与外部扩展包提供，不进入框架的包名与目录名。
 > 按第 1–8 节建工程，按第 9 节搬迁现有成果，按第 10 节分层验收。
@@ -31,10 +31,13 @@
 
 ```text
 big-ros2/                              # 框架仓库：全抽象
+├── README.md
 ├── docs/
 │   ├── index.md                       # 本文
 │   ├── migration.md                   # 搬迁时逐项打勾
-│   └── troubleshooting.md
+│   ├── troubleshooting.md
+│   ├── review/                        # 结构复核的工作记录（按日期归档）
+│   └── superpowers/{plans,specs}/     # 实施计划与设计记录
 ├── sites/                             # 默认 site 查找目录（只提交 README；可放指向 site 仓库的符号链接）
 │   └── README.md
 ├── src/                               # 9 个框架包，全部通用、全部 ament_python
@@ -51,20 +54,23 @@ big-ros2/                              # 框架仓库：全抽象
 └── patrol_results/                    # 运行产物
 
 big-ros2-extensions/                   # 扩展工作空间：具体适配器（独立 repo/目录，不在框架内）
-├── <adapter_pkg>/
-│   ├── package.xml
-│   ├── setup.py                       # entry_points: big_ros2.robot_adapters
-│   ├── <adapter_pkg>/
-│   │   ├── adapter.py                 # describe() -> RobotAdapterSpec
-│   │   └── ...                        # 平台专属节点（步态、驱动适配等）
-│   ├── launch/<bringup>.launch.py
-│   ├── config/<robot_profile>.yaml    # 至少一份 RobotProfile
-│   ├── config/<runtime>.env           # 可选运行环境变量（site.runtime_env 引用）
-│   ├── description/                   # URDF/xacro/meshes
-│   └── test/                          # 适配器测试（模型、步态、launch 契约）
-└── <adapter_pkg_2>/ ...
+├── README.md
+└── src/
+    ├── <adapter_pkg>/
+    │   ├── package.xml
+    │   ├── setup.py                   # entry_points: big_ros2.robot_adapters
+    │   ├── <adapter_pkg>/
+    │   │   ├── adapter.py             # describe() -> RobotAdapterSpec
+    │   │   └── ...                    # 平台专属节点（步态、驱动适配等）
+    │   ├── launch/<bringup>.launch.py
+    │   ├── config/<robot_profile>.yaml    # 至少一份 RobotProfile
+    │   ├── config/<runtime>.env           # 可选运行环境变量（site.runtime_env 引用）
+    │   ├── description/               # URDF/xacro/meshes
+    │   └── test/                      # 适配器测试（模型、步态、launch 契约）
+    └── <adapter_pkg_2>/ ...
 
 big-ros2-sites/                        # site 仓库：具体站点数据与场地专属测试（独立 repo，不在框架内）
+├── README.md
 └── <site_id>/                         # 一个目录就是一个完整的 <site_dir>（见下）
 
 <site_dir>/                            # 具体 site（默认就是 big-ros2-sites/<site_id>/，可放任意目录）
@@ -201,7 +207,7 @@ def resolve_site(site_ref: str | None, workspace_root: Path, env=None) -> Path:
        都没有：抛 SiteConfigError，并打印默认目录下可用的 site id。"""
 ```
 
-`resolve_asset` 的 `pkg://` 解析：优先用 `ament_index_python.get_package_share_directory`（可导入时）；但以下两种情况都必须继续按顺序扫描候选前缀，不能直接失败：1) `ament_index_python` 不可导入（还没 source ROS，bootstrap 阶段）；2) `ament_index_python` 可导入但 `get_package_share_directory` 抛 `PackageNotFoundError`（已 source ROS 但未 source 扩展工作空间，此时候选里仍有 `<ws>/../big-ros2-extensions/install`）。候选前缀顺序：`BIG_ROS2_EXT_WS/install`（已设时）、`<workspace_root>/../big-ros2-extensions/install`（§2 默认扩展工作空间布局，存在时）、`COLCON_PREFIX_PATH`、`AMENT_PREFIX_PATH`（后两者冒号分隔，存在时）里的 `<prefix>/share/<pkg>/<rel>`；仍找不到才报错并列出尝试过的候选路径。`site_cli bootstrap` 阶段按同一候选顺序解析，不依赖 ament index。
+`resolve_asset` 的 `pkg://` 解析：优先用 `ament_index_python.get_package_share_directory`（可导入时）；但以下两种情况都必须继续按顺序扫描候选前缀，不能直接失败：1) `ament_index_python` 不可导入（还没 source ROS，bootstrap 阶段）；2) `ament_index_python` 可导入但 `get_package_share_directory` 抛 `PackageNotFoundError`（已 source ROS 但未 source 扩展工作空间，此时候选里仍有 `<ws>/../big-ros2-extensions/install`）。候选前缀顺序：`BIG_ROS2_EXT_WS/install`（已设时）、`<workspace_root>/../big-ros2-extensions/install`（§2 默认扩展工作空间布局，存在时）——这两类扩展安装根下依次试 isolated 布局 `<root>/<pkg>/share/<pkg>/<rel>` 与 merged 布局 `<root>/share/<pkg>/<rel>`；然后是 `COLCON_PREFIX_PATH`、`AMENT_PREFIX_PATH`（冒号分隔，存在时）里的 `<prefix>/share/<pkg>/<rel>`；仍找不到才报错并列出尝试过的候选路径。`site_cli bootstrap` 阶段按同一候选顺序解析，不依赖 ament index。
 
 `workspace_root` 的取值规则（launch、节点、`site_cli` 共用）：
 
@@ -714,7 +720,7 @@ src/big_ros2_navigation/
 ├── config/nav2_params_jazzy.yaml      # 通用模板（不含具体场地）
 ├── launch/navigation.launch.py
 ├── big_ros2_navigation/
-│   └── params.py                      # build_param_rewrites(profile, dock) / build_params_file(...)
+│   └── params.py                      # build_param_rewrites(profile, dock, params) / build_params(profile, dock, overrides) / build_params_file(profile, dock, overrides_path)
 ├── test/test_params.py
 └── setup.py                           # ament_python：data_files 安装 config/ 与 launch/
 ```
@@ -761,7 +767,7 @@ docking_server.ros__parameters.enable_stamped_cmd_vel     = (profile.topics.cmd_
 
 （`TwistStamped` 只在 `nav2.distro == jazzy` 合法。Jazzy 的 `controller_server`、`velocity_smoother`、`collision_monitor`、`behavior_server`、`docking_server` 都通过 `nav2_util::TwistPublisher` 声明 `enable_stamped_cmd_vel`（默认 `false`）——`behavior_server` 的这个参数是由它的各个行为插件库（spin、backup、drive_on_heading 等）声明的，`TwistPublisher` 是 header-only，所以只有插件库里有这个参数名，对 1.3.14 的二进制核实过。漏写会导致它们发出 `Twist` 而 `velocity_smoother` 收 `TwistStamped`；上游的 `nav2_params.yaml` 和旧模板里都没有这五个键，所以 Jazzy 模板中必须自己补上，默认 `false`。Humble 模板没有 `docking_server` 节和这五个键，改写表按 distro 不生成它们；Humble 模板也不得为了凑路径而伪造无关键。profile 校验已在 4.4 拒绝 `humble + TwistStamped`。）
 
-`navigation.launch.py` 声明 `site`（必填）与可选的 `use_sim_time` 参数；`use_sim_time` 为空/缺省时按 `profile.mode` 推导，`patrol.launch.py` 把自身解析后的 `use_sim_time` 传入，保证 adapter 与 Nav2 使用同一时钟设置。
+`navigation.launch.py` 声明 `site`（必填）与可选的 `use_sim_time` 参数，以及 `autostart`（默认 `true`）与 `use_composition`（默认 `false`，原样传给 `nav2_bringup`）；`use_sim_time` 为空/缺省时按 `profile.mode` 推导，`patrol.launch.py` 把自身解析后的 `use_sim_time` 传入，保证 adapter 与 Nav2 使用同一时钟设置。
 
 流程（在 `OpaqueFunction` 中）：
 
@@ -890,7 +896,7 @@ src/big_ros2_patrol/big_ros2_patrol/
 
 （`image_io.py` 只在 `big_ros2_payload` 一份，patrol 通过 payload 使用，不重复拷贝。）
 
-`PatrolEngine` 构造注入：`task, profile, site, nav, sampler, capture, measurements, battery, charging, reporter, event_sink, clock, interrupted`（`sampler` 同时用于条件采样和 `lookup_pose()`；中间四个 provider 就是 `build_payload` 返回的 `PayloadBundle` 成员，`node.py` 拆开传入）。`node.py` 只负责用 `ResolvedSite`（先 `require_task()` 与 `require_map_file()`）装配这些对象与管理线程（执行器线程拥有 executor 并查 TF/收消息，后台线程顺序执行引擎；共享状态用锁/快照；`sampler.lookup_pose()` 在后台线程阻塞等待，由执行器线程的定时器完成 TF 查询，后台线程不直接访问 tf2 buffer，见第 5 节）。
+`PatrolEngine` 构造注入：`task, profile, site, nav, sampler, capture, measurements, battery, charging, reporter, event_sink, clock, interrupted`（另有可选参数 `interrupt_reason`，缺省返回 `'收到停止请求'`；`sampler` 同时用于条件采样和 `lookup_pose()`；中间四个 provider 就是 `build_payload` 返回的 `PayloadBundle` 成员，`node.py` 拆开传入）。`node.py` 只负责用 `ResolvedSite`（先 `require_task()` 与 `require_map_file()`）装配这些对象与管理线程（执行器线程拥有 executor 并查 TF/收消息，后台线程顺序执行引擎；共享状态用锁/快照；`sampler.lookup_pose()` 在后台线程阻塞等待，由执行器线程的定时器完成 TF 查询，后台线程不直接访问 tf2 buffer，见第 5 节）。
 
 状态机（行为与现有实现等价，`actions` 与 provider 为新增扩展）：
 
@@ -1221,13 +1227,13 @@ colcon test --packages-select big_ros2_core && colcon test-result --verbose
 | `big_ros2_core/test` | `test_robot_profile.py`、`test_site_config.py`、`test_task_config.py`、`test_paths.py`、`test_adapters.py`、`test_site_cli.py`、`test_pose_utils.py`、`test_dock_pose.py`、`test_measurements_config.py`、`test_primitives.py`、`test_timestamps.py` | schema（含 `clock_min_rate_hz`、`battery_timeout_s`、distro、TwistStamped、joints 空串、real 模式 provider 限制、必填/默认约定、`lidar`/`motion` 校验、`capabilities` bool）、`require(capability)`、路径（含 `pkg://` 前缀回退、ament_index 可导入但包缺失时的回退、默认 ext ws 候选）、workspace_root 推导、缺项报错、entry point 发现（`resolve_adapter` 只加载匹配项、`list_adapters` 报坏条目）与 mode 一致性、sim 需 `supports_world`、分级加载（无 task 可加载、`require_task()`/`require_map_file()`、`validate --need`、配 task 时自动第二级校验）、provider/动作/条件组合（捕获 none + `capture` 动作拒绝、battery none + `low_battery` 拒绝、默认 conditions 冲突报错、condition 默认值）、task 校验（name/frame_id 必填、waypoints 非空、actions:null 拒绝、超时/阈值范围、max_retries、charging_point 重名与固定空 actions）、low_battery/charging_point 校验、`charging_point` 与 waypoint 的 `pose` 写法、`task.frame_id`、`slam_params` 交叉校验、`adapter_args`/`teleop` 校验（含默认速度截断）、dock 通用解析/校验、dock 与 charging_point 加载期一致性、measurements 过滤与字段冲突/保留名/illumination_lux 有限数校验、`site_cli bootstrap/get/validate` 与 shell 转义（`get` 的新增键、布尔小写、空路径空行且退出 0）、纯数学姿态函数 |
 | `big_ros2_ros/test` | `test_preflight_rules.py`、`test_preflight.py`（CLI、加载级别、订阅的建立规则）、`test_topic_sampler.py`、`test_pose_utils.py`、`test_nav2_client.py`、`test_cmd_vel.py`、`test_odom_snapshot.py`、`test_ros_monitor.py` | 规则与 check_set（含 map resolution、TF map→base 巡检、cmd_vel 类型、battery_topic 仅在 task 有 low_battery 时检查且 NaN/越界/超过 `battery_timeout_s` 不通过、`0=不限`、相机图像新鲜用 task 超时、轮询等待/超时、`require(capability)`、空话题名不建订阅）；`TopicSampler` 的电量快照（订阅只在话题非空时创建、有效读数换算、NaN/越界/超过 `battery_timeout_s` 返回 None）、里程计速度快照过期（断流超过 `odom_stale_after_s` 返回 None，有效期随 `odom_min_rate_hz` 放宽）与 `lookup_pose()`（后台线程请求、执行器线程查询、超时返回 `PoseLookup(pose=None, error=...)`）；`waypoint_to_pose_stamped` |
 | `big_ros2_payload/test` | `test_capture.py`、`test_measurements.py`、`test_battery.py`、`test_charging.py`、`test_conditions.py`、`test_image_io.py`、`test_providers.py` | 各 provider（含 table/synthetic/none、capture none 的 `supports_capture` 与 `sample_conditions`、`sample_conditions` 用 `.get` 无光照键不报错、过期帧 `image_age > image_timeout_s` 不用于拍照、`lookup_pose()` 失败返回 `CaptureResult(ok=False)`、不支持的图像编码返回 `CaptureResult(ok=False)`、scripted/topic（用假 `Sampler`，不需要 ROS）、battery_topic 按 `battery_timeout_s` 过期、timed/manual 返回与 target 写入、`charge` 接收 `charging_point` 与 `duration_s`）、条件评估/子集/illumination 可空/曝光增益公式、PNG 编解码、不支持时的显式行为、自带 measurements fixture 不依赖真实 site |
-| `big_ros2_patrol/test` | `test_reporting.py`、`test_engine.py`、`test_client_integration.py`、`test_monitor.py`、`test_config_summary.py`、`test_entrypoint.py`、`fake_robot.py` | 状态机、actions 全部组合、`[]`/`[check_conditions]` 结果 schema 与 photo=null 格式化、`capture=none` 下 `[check_conditions]` 的运行路径、`pose_failed` 重试与 final skip reason、`lookup_pose()` 返回 `PoseLookup(pose=None, error=...)` 的路径、里程计中途断流后 `[check_conditions]` 点位以“没有里程计”跳过（真实 `PatrolClient` 的集成测试）、低电量阈值/触发点跳过/中断、`recharge_succeeded` 顺序、`recharge.simulated` 与 `format_recharge_line` 模拟/实测文案、中断时 `progress.json.phase` 保持 `recharging`、`recharge.status=manual` 与 `recharge.charging.status=manual`、`conditions_passed`/`point_visited`/`battery_unsupported` 事件、引擎内部异常时 `run_failed` 记录 traceback 且客户端日志输出（引擎单测与真实 `PatrolClient` 集成测试各一）、monitor 计数与 simulated 文案、summary site/task 字符串、`output_dir` ROS 参数与 `<output_dir>/<run_id>/` 路径、退出码 0/130/1、`require_task()` 失败时不建结果目录并以 1 退出 |
+| `big_ros2_patrol/test` | `test_reporting.py`、`test_engine.py`、`test_engine_report_sources.py`、`test_client_integration.py`、`test_monitor.py`、`test_config_summary.py`、`test_entrypoint.py`、`fake_robot.py` | 状态机、actions 全部组合、`[]`/`[check_conditions]` 结果 schema 与 photo=null 格式化、`capture=none` 下 `[check_conditions]` 的运行路径、`pose_failed` 重试与 final skip reason、`lookup_pose()` 返回 `PoseLookup(pose=None, error=...)` 的路径、里程计中途断流后 `[check_conditions]` 点位以“没有里程计”跳过（真实 `PatrolClient` 的集成测试）、低电量阈值/触发点跳过/中断、`recharge_succeeded` 顺序、`recharge.simulated` 与 `format_recharge_line` 模拟/实测文案、中断时 `progress.json.phase` 保持 `recharging`、`recharge.status=manual` 与 `recharge.charging.status=manual`、`conditions_passed`/`point_visited`/`battery_unsupported` 事件、引擎内部异常时 `run_failed` 记录 traceback 且客户端日志输出（引擎单测与真实 `PatrolClient` 集成测试各一）、monitor 计数与 simulated 文案、summary site/task 字符串、`output_dir` ROS 参数与 `<output_dir>/<run_id>/` 路径、退出码 0/130/1、`require_task()` 失败时不建结果目录并以 1 退出 |
 | `big_ros2_mapping/test` | `test_map_promote.py`、`test_map_check.py`、`test_route_driver.py`、`test_slam_launch.py` | 候选/转正/回退、地图检查 waypoint 与充电点（同形 `pose`）、site 没有 task 时提示跳过点位检查、路线解析/速度上限/TwistStamped header、被 Ctrl-C 中断时先发停车指令（子进程里对真实 `main()` 发 SIGINT，含继承 `SIG_IGN` 的启动方式）、行驶中里程计断流即停车（注入时钟，含“恰好等于有效期不算断流”） |
 | `big_ros2_navigation/test` | `test_params.py`、`test_navigation_launch.py` | 导航参数类型保持与 §7.2 公共/jazzy/humble 分表改写（jazzy 五个 `enable_stamped_cmd_vel` + docking/behavior frame + `velocity_smoother` 限速列表；humble 分支用最小模板 fixture 断言不生成 docking/stamped 键且不要求它们存在）；带点号字面键 `initial_pose.x/y/yaw` 精确匹配；overrides 深合并与类型校验（数值向量长度锁定、字符串列表可增减、新增键打印警告、bool 不当 int）；按路径键在模板中缺失时报错；launch 声明 `site`（必填）与可选 `use_sim_time` 参数 |
 | `big_ros2_bringup/test` | `test_site_contract.py`、`test_launch_args.py`、`test_scripts.py`、`test_package_contract.py`、`test_mapping_launch.py`、`test_patrol_launch.py`、`test_script_contract.py`、`test_script_flows.py`、`test_selftest_script.py`、`test_source_contract.py` | `test_site_contract.py` 对找到的 site（`BIG_ROS2_SITE` 或 `sites/*`、`BIG_ROS2_SITES_DIR`）只做**通用**检查：资产存在、地图直接位于 `map/` 内、点位在空闲格、充电点与 dock x/y/yaw 一致、路线速度不超过 profile 上限；地图与点位相关的断言只在对应数据存在时执行——还没转正地图、还没配 task 的冷启动 site 同样通过（否则新 site 上 `00_selftest.sh` 第 2 步的 `colcon test` 会红），已建图的 site 照常严格检查；场地专属的几何断言在 site 仓库的 `<site_dir>/tests/`，不在这里；无 site 时显式 skip 并注明“site 数据由 site 仓库提供”。launch `--show-args`、bringup 传给适配 launch 的参数（`x_pose`/`y_pose`/`yaw` 等于 dock；`adapter_args` 与标准参数同名时标准参数生效）、RViz 退出码门控（退出码 0 但没有 rviz 文件时只打印提示）、capability 门控、`mapping.launch.py` 在没有 task 与地图的 site 上能生成 launch 描述而 `patrol.launch.py` 明确拒绝（拒绝时是一行原因加退出码 1；`test_launch_args.py` 在冷启动 site 上用真实 `ros2 launch` 断言这一点）；脚本 `--help` 无 ROS/Python/PyYAML、两阶段 pre-env `site_cli bootstrap`（同时覆盖 `--symlink-install`、普通安装、三种 PYTHONPATH 候选、源码树与安装两种 `<ws>` 布局、扩展包尚未安装/未 source ROS/已 source ROS 但未 source 扩展时仍能解析 `pkg://` runtime_env）、未知 site 拒绝、runtime_env nounset 与 bash/zsh 自身路径推导、`_common.sh` 直接运行无输出退出 0、entry 脚本可执行而 `_common.sh` 不可执行、bash 3.2、cleanup 不带 site 也能查杀且匹配 `big_ros2_ros`/`preflight`/`big_patrol_*` 等新名字、`00_selftest.sh` 重新 source setup 时在 `set -u` 下不退出、`00_selftest.sh` 在源码树不在时打印 install-only、site 切换、入口脚本 `--help`→`--site`→`big_common_need`→`_common.sh` 的顺序；无 site/未装适配器时 `test_launch_args.py` 显式 skip 并注明依赖，M2 必须带 site 全跑；冷启动 site（没有正式地图或没有 task）上 `test_launch_args.py` 只检查 mapping launch 与适配 launch（导航层、巡检层本来就不该启动） |
 | `big_ros2_tools/test` | `test_arrow_keys.py`、`test_teleop.py`、`test_scan_health.py` | 按键映射与参数读取（含 `--site`、`site.teleop`、`use_sim_time`、TwistStamped header） |
-| 扩展包内 `test/`（扩展工作空间） | `test_model_descriptions.py`、`test_gait.py`、`test_gait_anim.py`、`test_stand_pose.py`、`test_go2_model.py`、`test_launch_contract.py`、`test_bringup_contract.py` | 模型/步态；适配 launch 的 `--show-args` 与 4.3 规定的默认值（`use_sim_time` 由 mode 决定）；实机 bringup `--show-args`；随扩展包 `colcon test` 运行（site 数据类测试不放扩展包） |
-| site 仓库 `<site_dir>/tests/` | `test_world.py`、`test_points.py`（按场地命名） | 该场地的布局/路线/dock/点位几何断言（原 `test_world_20x15`/`test_world_dock`/`test_dock_pose` 的坐标范围部分/`test_factory_points` 的场地部分）；由 `00_selftest.sh` 第 6 步执行，不属于任何 `colcon test` |
+| 扩展包内 `test/`（扩展工作空间） | 仿真适配包：`test_adapter.py`、`test_profile.py`、`test_runtime_env.py`、`test_model_descriptions.py`、`test_gait.py`、`test_gait_anim.py`、`test_stand_pose.py`、`test_go2_model.py`、`test_launch_contract.py`；实机适配包（M4 待做）：`test_bringup_contract.py` | 模型/步态；适配 launch 的 `--show-args` 与 4.3 规定的默认值（`use_sim_time` 由 mode 决定）；实机 bringup `--show-args`；随扩展包 `colcon test` 运行（site 数据类测试不放扩展包） |
+| site 仓库 `<site_dir>/tests/` | `test_world_20x15.py`、`test_world_dock.py`、`test_factory_points.py`、`test_site_contract.py`（按场地命名） | 该场地的布局/路线/dock/点位几何断言（原 `test_world_20x15`/`test_world_dock`/`test_dock_pose` 的坐标范围部分/`test_factory_points` 的场地部分），以及站点加载/冷启动契约（`test_site_contract.py`）；由 `00_selftest.sh` 第 6 步执行，不属于任何 `colcon test` |
 
 每包另有一个 `test_import.py`（包可导入）。`big_ros2_bringup/test` 在结构复核后新增四个文件：`test_script_contract.py`（脚本静态契约：每个脚本过系统 bash 3.2 的 `-n`；变量后紧跟中文必须写 `${var}`，且 UTF-8 locale 下报错路径不崩；长驻脚本用 `exec`；启动、巡检、走图、监控脚本的参数接线；两份 selftest 的固定步骤；残留进程模式既匹配真实进程的命令行，又不误伤编辑器、git、rg、pytest），`test_script_flows.py`（用假的 `site_cli` / `ros2` / `colcon` / `pgrep` 驱动真实脚本，断言它们实际交给 launch、节点、`ros2 bag`、`map_promote` 的参数），`test_selftest_script.py`（selftest 在安装布局与源码树布局下的流程，含 `set -u` 下重新 source 不退出），`test_source_contract.py`（`package.xml` 与真实 import 一致；生产模块没有未使用的导入；`build_command` 只有一份实现）。
 
@@ -1265,7 +1271,7 @@ colcon test --packages-select big_ros2_core && colcon test-result --verbose
 | `capture=none` 与校验冲突 | 只有 `check_conditions` 且 `conditions` 含 `image_fresh` 才要求 `camera_topic`；`capture=none` + 点位含 `capture` 在加载期拒绝；默认 `conditions` 三项与 `capture=none`/`measurements=none` 冲突时加载报错，不自动裁剪；`sample_conditions` 用 `.get('illumination_lux')` |
 | 过期图像被用于拍照 | `Sampler` 提供 `image_age()`；`capture` provider 构造时保存 `image_timeout_s`，只接受 `image_age <= image_timeout_s` 的帧，超时后旧帧不得拍照（返回 `CaptureResult(ok=False)` 按 attempt 重试/跳过） |
 | 输出目录与 run 目录 | 默认 `<BIG_ROS2_OUTPUT_ROOT>/patrol_results/<run_id>/`；节点 ROS 参数 `output_dir`（默认 `$BIG_ROS2_OUTPUT_ROOT/patrol_results`）表示父目录，`02_run_patrol.sh --output-dir=DIR` 转成 `output_dir:=DIR`，相对路径按 workspace_root 解析 |
-| 低电量事件与进度 | 返航成功先 `recharge_succeeded` 再 `charging_started`；中断期间不重写 `progress.json`，`phase` 保持 `recharging`（与旧集成测试一致）；manual 时引擎写 `recharge.status=manual` 且 `recharge.charging={'status':'manual','battery_percent':None,'simulated':False}`；`recharge.simulated=(provider=scripted)`，`format_recharge_line` 按它输出模拟/实测；`conditions_passed`/`point_visited`/`pose_failed`/`battery_unsupported` 与 monitor 计数按第 8 节事件表 |
+| 低电量事件与进度 | 返航成功先 `recharge_succeeded` 再 `charging_started`；中断期间不重写 `progress.json`，`phase` 保持 `recharging`（与旧集成测试一致）；manual 时引擎写 `recharge.status=manual` 且 `recharge.charging={'status':'manual','battery_percent':None,'simulated':False}`；`recharge.simulated = battery.simulated`（scripted provider 为 True，其余为 False），`format_recharge_line` 按它输出模拟/实测；`conditions_passed`/`point_visited`/`pose_failed`/`battery_unsupported` 与 monitor 计数按第 8 节事件表 |
 | launch 追加 `--ros-args` | 自定义 argparse 节点先 `remove_ros_args` 再用 `sys.argv[1:]` |
 | `adapter_args` 与标准参数同名 | `IncludeLaunchDescription` 的 `launch_arguments` 传 `[(key, value), ...]` 列表（不能传 dict），`adapter_args` 在前、标准参数在后；测试断言标准参数生效 |
 | macOS bash 3.2 中文变量 | 写 `"${var}"`；禁用 4.x 语法。bash 3.2 在 UTF-8 locale 下会把紧跟变量名的多字节字符首字节并入变量名，`set -u` 下直接 `unbound variable`（`_common.sh` 的两条报错提示犯过）；`test_script_contract.py` 有静态断言和 UTF-8 locale 下的行为断言 |
