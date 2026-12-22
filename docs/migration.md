@@ -289,4 +289,130 @@ Observations outside this round (not changed):
   are still bare substrings; a search command containing one of them can
   match. Pre-existing; candidate for a follow-up.
 - Adapter package (`big_ros2_go2_adapter`) and site repo observations from the
-  previous round are unchanged (both repos still have 0 commits).
+  previous round are unchanged at that time (both repos had 0 commits; both
+  now have init/README commits dated 2026-12-20).
+
+## execute.md alignment and script/runtime hardening — 2026-12-22 (follow-up)
+
+Triggered by a full cross-check of `docs/execute.md` against `docs/index.md` and
+the actual code, followed by explicit user confirmation to apply the proposed
+fixes. Historical ledger entries above are unchanged.
+
+Code / config / script changes (in three repos, not committed by the agent):
+
+- Framework (`big-ros2`):
+  - `src/big_ros2_bringup/scripts/_common.sh`:
+    - `BIG_LEFTOVER_PATTERN` and `BIG_DRIVER_PATTERN` tightened. `big_ros2_mapping`
+      module tools now require `python[0-9.]* -m big_ros2_mapping\.(route_driver|map_check|map_promote)`;
+      adapter background Python modules are matched by the generic pattern
+      `python[0-9.]* -m [A-Za-z0-9_]*adapter\.[A-Za-z0-9_]+` (covers e.g. `gait_anim`
+      without naming any specific robot in framework scripts).
+    - Third-party components anchored to subcommands / paths / flag shapes:
+      `ros2 launch ` (trailing space), `ros2 bag record`, `gz sim -`,
+      `lib/ros_gz_(sim|bridge)/`, `lib/slam_toolbox/`, `lib/rviz2/rviz2` or
+      `rviz2 -d`, `lib/robot_state_publisher/`; Nav2 `pkg/exe` path segments unchanged.
+    - `big_common_require_sim` now reuses `big_common_matching_processes`, so it
+      excludes its own PID and ancestor PIDs (same `仿真/运行环境没在跑` failure
+      text, return code 1).
+    - `big_common_matching_processes` appends `|| true` inside the `ps` command
+      substitution so a failing `ps` cannot silently abort a `set -e` shell before
+      error messages are printed.
+    - Process termination deliberately unchanged (per-PID SIGINT 8 s -> SIGTERM
+      5 s -> optional SIGKILL, no negative-PGID `kill` that could hit an
+      interactive shell's process group).
+  - `src/big_ros2_bringup/scripts/mapping/05_save_map.sh`:
+    - `map_saver_cli` failure removes partial `.yaml`/`.pgm` before `rmdir`.
+    - `map_check` failure moves the candidate directory to
+      `map/rejected/<stamp>/` so bare `--promote` cannot select a bad map, then
+      exits 1 (with a fallback WARN if the move itself fails). Help text updated
+      to state file subcommands still require site config validation.
+    - `map_promote.py` itself unchanged: candidate dirs remain in `candidates/`
+      after promote (copy semantics); `--promote` only scans `candidates/`.
+  - `src/big_ros2_bringup/test/test_script_contract.py`: extended existing
+    positive/negative cases inside existing test functions (adapter Python module
+    positives; `rg`/`grep` negative cases for `gz sim`, `ros2 launch`, `ros2 bag`,
+    `big_ros2_mapping.<tool>`, `ros_gz`, `parameter_bridge`, `slam_toolbox`,
+    `rviz2`, `robot_state_publisher`). No new test functions added.
+  - `src/big_ros2_patrol/big_ros2_patrol/reporting.py` + `test_reporting.py`:
+    `recharge_failed` with `reason='manual charging required'` now prints
+    `已回到充电点 ...，等待人工换电/充电（不自动充电）` instead of `没有回到充电点`.
+    Assertion added inside an existing test (no new test function).
+  - `docs/execute.md` and `docs/index.md` aligned to code and to the above changes
+    (including a fully rewritten 16.2 command sequence with per-terminal `S`,
+    both `colcon test` runs, explicit cleanup before switching mapping -> patrol,
+    no `<timestamp>`/`<run_id>` paste hazards, `map/rejected/` rules, `gz sim -`,
+    0–100 battery values, exact gain formula, preflight subscription/lifecycle
+    cache details, `map_check` window/charging-point rules, `test_factory_points.py`
+    hard constraints in 14.1).
+- Extension (`big-ros2-extensions`):
+  - `src/big_ros2_go2_adapter/setup.py` filters `__pycache__` path parts and `.pyc`
+    files from `data_files` (fixes `File exists` on `colcon build --symlink-install`
+    after running bare pytest in the source tree).
+- Site (`big-ros2-sites/go2_factory_20x15`):
+  - `site.yaml`: `runtime_pattern: gz sim -` (matches `gz sim -r -s ...` and
+    `gz sim -g ...`, not bare text `gz sim`).
+  - `tests/test_site_contract.py`: assertion updated to `'gz sim -'`.
+- Explicitly NOT changed (scope control): `site_cli` two-level loading for file
+  subcommands. When `task.yaml` is broken, `05_save_map.sh` file subcommands still
+  fail site validation by design; the direct `map_promote.py` recovery command is
+  documented in `execute.md` §13 instead.
+
+Verification environment honesty:
+
+- This round was executed on Windows 10 Git Bash (bash 5.3), with **no ROS 2,
+  colcon, Gazebo, Nav2 or pgrep installed**. macOS `colcon build`/`colcon test`
+  and simulation loops were **not** rerun here. The 486 (framework), 265
+  (extension) and 34 (site) counts are the historical macOS counts; they are
+  expected to remain unchanged because no `def test_*` functions were added or
+  removed, but that must be confirmed on the macOS host.
+
+Checks actually run and passed on this Windows machine:
+
+- `bash -n` over all bringup and tools `.sh` scripts: 0 failures.
+- pytest using a temporary 64-bit Python 3.14 deps dir (pytest + PyYAML outside
+  the repos) and a temporary `PYTHONPATH` plugin mapping test `'/bin/bash'` calls
+  to Git Bash `bash`: `test_script_contract.py` (whole file),
+  `test_reporting.py`, `test_map_promote.py`, `test_map_check.py`,
+  `test_conditions.py` -> **50 passed**.
+  - With `test_script_flows.py` included in the same harness, the
+    `05_save_map` `--list`/`--promote <ts>`/`--rollback <ts>` flow tests passed.
+    Tests that failed did so for Windows-only harness reasons: missing real
+    `pgrep` (`symlink_to(None)` in `with_real_pgrep`), MSYS `pwd` (`/tmp/...`)
+    vs Python `tmp_path` (`C:\...`) string mismatch in selftest `colcon.log`
+    assertions, and GBK bytes from native Windows Python decoded as UTF-8 by
+    pytest assertions (decoded text contained the exact expected strings
+    `找不到候选地图 ...` and `找不到 site 'no_such_site_zz'`, exit code 1).
+- End-to-end Git Bash sandbox driving real `05_save_map.sh` with fake
+  `python3`/`ros2`/`pgrep`/`sleep` and real `map_promote.py`:
+  1. `map_check` fail -> candidate moved to `map/rejected/<ts>/`, `candidates/`
+     empty, subsequent bare `--promote` exit 1 and official map unchanged;
+  2. `map_check` pass -> candidate kept in `candidates/`, bare `--promote`
+     promoted it and created `backup/<ts>/`;
+  3. `map_saver_cli` partial-write failure -> partial `.yaml` removed and the
+     new candidate dir removed (`candidates/` listing identical before/after);
+  4. `require_sim` with `gz sim -` excluded its own shell PID (exit 1 with the
+     expected Chinese error) and accepted an external `gz sim -r -s` line;
+  5. leftover matcher matched an external `..._adapter.gait_anim` line and
+     excluded its own PID.
+- Adapter `setup.py` run in a temp copy with planted `__pycache__`/`*.pyc` and a
+  mocked `setuptools.setup`: 19 unique `data_files` entries, zero `.pyc` or
+  `__pycache__`, all `config`/`launch`/`description` payloads still present.
+- `site.yaml` parsed via PyYAML: `runtime_pattern` is exactly `'gz sim -'`.
+  `test_site_contract.py`'s full `load_site_and_profile` test needs installed
+  adapter metadata/ament index and was left for macOS `colcon test`.
+- `src/` of framework contains `'go2'` only in the 3 negative-assertion lines in
+  `test/`; no production script/module contains it. Temporary user-site `.pth`
+  and `yaml` used for sandbox runs were removed, and `__pycache__` directories
+  produced by sandbox runs were cleaned from all three repos (0 remaining).
+
+To re-verify on macOS (with Homebrew ROS 2 Jazzy) before closing this round:
+
+```bash
+source /opt/homebrew/opt/ros2-jazzy/setup.zsh
+cd ~/Desktop/big-ros2 && colcon build --symlink-install && source install/setup.zsh
+cd ~/Desktop/big-ros2-extensions && colcon build --symlink-install && source install/setup.zsh
+(cd ~/Desktop/big-ros2 && colcon test && colcon test-result --verbose)   # expect 486, 0 skipped
+(cd ~/Desktop/big-ros2-extensions && colcon test && colcon test-result --verbose)  # expect 265, 0 skipped
+# Also: run bare pytest in adapter source tree, then colcon build --symlink-install -> must not hit File exists
+# Also: run full mapping save + Ctrl-C + 07_cleanup.sh and patrol runs under real bash 3.2 / pgrep / ps.
+```

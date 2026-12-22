@@ -8,8 +8,8 @@ BIG_USAGE=$(cat <<'EOF'
   bash mapping/05_save_map.sh [--site=<id|路径>] --rollback <时间戳>
   bash mapping/05_save_map.sh --help
 
-无参数：体检 → 等待 /map 更新 → 保存候选地图 → map_check。
---list/--promote/--rollback 只做文件操作。
+无参数：体检 → 等待 /map 更新 → 保存候选地图 → map_check（检查不过的候选移到 map/rejected/，不会被 --promote 选中）。
+--list/--promote/--rollback 不查仿真、不跑体检，只做地图文件操作（仍需 site 配置校验通过）。
 EOF
 )
 for arg in "$@"; do case "$arg" in -h|--help) printf '%s\n' "$BIG_USAGE"; exit 0 ;; esac; done
@@ -70,9 +70,17 @@ printf '等待 /map 更新（8 秒）…\n'
 sleep 8
 mkdir -p "$CANDIDATE_DIR"
 ros2 run nav2_map_server map_saver_cli -f "$CANDIDATE" || {
+  rm -f "$CANDIDATE.yaml" "$CANDIDATE.pgm"
   rmdir "$CANDIDATE_DIR" 2>/dev/null || true
   big_fail '保存失败：确认建图仍在运行且地图检查通过'; exit 1; }
 python3 -m big_ros2_mapping.map_check "$CANDIDATE.yaml" --site "$BIG_ROS2_SITE" || {
-  big_fail 'map_check 没通过，这张候选不能用'; exit 1; }
+  mkdir -p "$MAPS_DIR/rejected"
+  if mv "$CANDIDATE_DIR" "$MAPS_DIR/rejected/$STAMP"; then
+    big_fail "map_check 没通过，这张候选不能用（已移到 map/rejected/${STAMP}，不会被 --promote 选中）"
+  else
+    big_fail 'map_check 没通过，这张候选不能用'
+    big_warn "移到 map/rejected/ 失败，候选仍在 candidates/${STAMP}：不要用不带时间戳的 --promote"
+  fi
+  exit 1; }
 big_ok "候选地图已保存：$CANDIDATE_DIR"
 printf '\n人工验收通过后转正：\n  bash %s --promote %s\n' "$0" "$STAMP"

@@ -128,7 +128,10 @@ def test_leftover_pattern_matches_every_process_the_stack_starts():
         '<ros>/lib/ros_gz_sim/create -topic robot_description -name robot',
         '<ros>/lib/rviz2/rviz2 -d /s/rviz/patrol.rviz',
         'ruby /opt/homebrew/bin/gz sim -r -s -v 3 /tmp/world.sdf',
+        '/opt/homebrew/bin/gz sim -g -v 3',
         '<py> <ros>/bin/ros2 bag record -o /bags/x --topics /scan',
+        'python3 -m demo_adapter.gait_anim',
+        '/opt/homebrew/opt/python@3.11/bin/python3.11 -m demo_adapter.gait_anim',
     )
     for command in leftovers:
         assert re.search(pattern, command), f'规则没有匹配到应该算作残留的进程：{command}'
@@ -148,6 +151,17 @@ def test_process_patterns_do_not_match_unrelated_commands():
         'git log --oneline -- <ws>/src/big_ros2_patrol/big_ros2_patrol/node.py',
         'python3 -m big_ros2_core.site_cli validate --site /s/site.yaml',
         'python3 -m big_ros2_ros.odom_snapshot /odom',
+        'rg -n "gz sim" <ws>/docs',
+        'grep -rn "ros2 launch" <ws>/docs',
+        'grep -rn "ros2 bag" <ws>/docs',
+        'rg big_ros2_mapping.route_driver <ws>/docs',
+        'rg big_ros2_mapping.map_check <ws>/docs',
+        'rg big_ros2_mapping.map_promote <ws>/docs',
+        'rg ros_gz <ws>/docs',
+        'rg parameter_bridge <ws>/docs',
+        'rg slam_toolbox <ws>/docs',
+        'rg rviz2 <ws>/docs',
+        'rg robot_state_publisher <ws>/docs',
     )
     for name in ('BIG_LEFTOVER_PATTERN', 'BIG_DRIVER_PATTERN', 'BIG_PATROL_CLIENT_PATTERN'):
         pattern = shell_variable(name)

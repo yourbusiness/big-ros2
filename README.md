@@ -5,6 +5,7 @@
 站点数据在独立的 site 仓库（`big-ros2-sites`），通过配置与 entry point 接入。
 
 - 施工图（包职责、配置规范、脚本与验收）：[docs/index.md](docs/index.md)
+- 运行与技术分析手册（环境、跑通步骤、机制细节与排障）：[docs/execute.md](docs/execute.md)
 - 迁移台账与行为变更：[docs/migration.md](docs/migration.md)
 - 排障：[docs/troubleshooting.md](docs/troubleshooting.md)
 - 2026-12-20 结构复核记录：[docs/review/2026-12-20-big-ros2-structure-review/](docs/review/2026-12-20-big-ros2-structure-review/)

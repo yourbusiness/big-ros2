@@ -94,6 +94,10 @@ def test_format_event_new_and_simulated_branches():
         'battery_unsupported', 'pt_01', reason='未收到有效电量读数'))
     assert '没有回到充电点' in format_event(record(
         'recharge_failed', 'charger', reason='timeout'))
+    manual_failed = format_event(record(
+        'recharge_failed', 'charger', reason='manual charging required'))
+    assert '已回到充电点' in manual_failed and '等待人工换电/充电' in manual_failed
+    assert '没有回到充电点' not in manual_failed
     generic = format_event(record('telemetry', 'pt_01', 1, note='x'))
     assert generic == "[12:34:56] telemetry pt_01 {'note': 'x'}"
 

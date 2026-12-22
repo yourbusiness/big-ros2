@@ -174,6 +174,8 @@ def format_event(record: dict) -> str:
     if event == 'recharge_succeeded':
         return line(f'  已回到充电点 {point}')
     if event == 'recharge_failed':
+        if record.get('reason') == 'manual charging required':
+            return line(f'  已回到充电点 {point}，等待人工换电/充电（不自动充电）')
         return line(f'  没有回到充电点 {point}：{record["reason"]}')
     if event == 'resume_started':
         return line(f"  继续巡检：从 {point}（第 {record['index']}/{record['total']} 个点）"

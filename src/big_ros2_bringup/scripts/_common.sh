@@ -126,11 +126,13 @@ big_common_tools_script() {
   printf '%s' "$path"
 }
 
-# 残留进程按命令行匹配。框架自己的可执行文件写安装路径（lib/<pkg>/<exe>）或 python3 -m 的模块名：
+# 残留进程按命令行匹配。框架自己的可执行文件写安装路径（lib/<pkg>/<exe>）或带 python 解释器的 -m 模块名：
 # 裸名字（teleop_arrow、big_ros2_ros/preflight …）会误伤在源码树上工作的编辑器、git、rg 和 pytest。
-# 测试替身与本脚本的祖先进程由 big_common_matching_processes 排除。
-BIG_LEFTOVER_PATTERN='ros2 launch|ros_gz|ros2 bag|gz sim|slam_toolbox|rviz2|parameter_bridge|robot_state_publisher|nav2_map_server/map_server|nav2_map_server/map_saver_cli|nav2_amcl/amcl|nav2_controller/controller_server|nav2_smoother/smoother_server|nav2_planner/planner_server|nav2_route/route_server|nav2_behaviors/behavior_server|nav2_velocity_smoother/velocity_smoother|nav2_collision_monitor/collision_monitor|nav2_bt_navigator/bt_navigator|nav2_waypoint_follower/waypoint_follower|opennav_docking/opennav_docking|nav2_lifecycle_manager/lifecycle_manager|lib/big_ros2_patrol/big_patrol_|lib/big_ros2_ros/preflight|big_ros2_mapping\.(route_driver|map_check|map_promote)|lib/big_ros2_tools/teleop_arrow'
-BIG_DRIVER_PATTERN='big_ros2_mapping\.route_driver|lib/big_ros2_tools/teleop_arrow'
+# 第三方可执行文件同样锚定子命令/路径或尾随参数特征（ros2 launch 带空格、gz sim -、lib/slam_toolbox/ 等），
+# 降低把 rg -n "gz sim" 这类搜索命令误判成残留的概率；适配器后台模块按通用的 *adapter.<module> 匹配。
+# 测试替身与本脚本自身/祖先进程由 big_common_matching_processes 排除。
+BIG_LEFTOVER_PATTERN='ros2 launch |lib/ros_gz_(sim|bridge)/|ros2 bag record|gz sim -|lib/slam_toolbox/|lib/rviz2/rviz2|rviz2 -d|lib/robot_state_publisher/|nav2_map_server/map_server|nav2_map_server/map_saver_cli|nav2_amcl/amcl|nav2_controller/controller_server|nav2_smoother/smoother_server|nav2_planner/planner_server|nav2_route/route_server|nav2_behaviors/behavior_server|nav2_velocity_smoother/velocity_smoother|nav2_collision_monitor/collision_monitor|nav2_bt_navigator/bt_navigator|nav2_waypoint_follower/waypoint_follower|opennav_docking/opennav_docking|nav2_lifecycle_manager/lifecycle_manager|lib/big_ros2_patrol/big_patrol_|lib/big_ros2_ros/preflight|python[0-9.]* -m big_ros2_mapping\.(route_driver|map_check|map_promote)|python[0-9.]* -m [A-Za-z0-9_]*adapter\.[A-Za-z0-9_]+|lib/big_ros2_tools/teleop_arrow'
+BIG_DRIVER_PATTERN='python[0-9.]* -m big_ros2_mapping\.route_driver|lib/big_ros2_tools/teleop_arrow'
 BIG_PATROL_CLIENT_PATTERN='lib/big_ros2_patrol/big_patrol_client'
 
 big_common_matching_processes() {
@@ -138,7 +140,7 @@ big_common_matching_processes() {
   pid=$$
   ancestors=" $$ "
   while [ "$pid" -gt 1 ]; do
-    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d '[:space:]')"
+    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d '[:space:]' || true)"
     case "$ancestors" in *" $ppid "*) break ;; esac
     [ -n "$ppid" ] || break
     ancestors="$ancestors$ppid "
@@ -182,7 +184,8 @@ big_common_require_sim() {
   if [ -z "$pattern" ]; then
     return 0
   fi
-  if ! pgrep -f "$pattern" >/dev/null 2>&1; then
+  big_common_matching_processes "$pattern"
+  if [ -z "$BIG_PROCESS_LINES" ]; then
     big_fail "仿真/运行环境没在跑（需要匹配 ${pattern}）"
     return 1
   fi
